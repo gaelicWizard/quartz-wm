@@ -30,6 +30,7 @@
 #define Cursor OSX_Cursor
 #define Picture OSX_Picture
 #import  <Foundation/Foundation.h>
+#include <ApplicationServices/ApplicationServices.h>
 #undef Picture
 #undef Cursor
 
