@@ -8,14 +8,16 @@ quartz-wm was release by Apple under the terms of the [Apple Public Source Licen
 
 ## Source Releases ##
 
-Please visit our Github [releases](https://github.com/XQuartz/quartz-wm/releases) page for a full listing of quartz-wm releases.
+Please visit our Github [releases](https://gitlab.freedesktop.org/xorg/app/quartz-wm/-/tags) page for a full listing of quartz-wm releases.
 
 ## Building ##
 
 You can check out, build, and install the latest version with:
 
-    git clone https://github.com/XQuartz/quartz-wm.git
+```shell
+    git clone https://gitlab.freedesktop.org/xorg/app/quartz-wm.git
     cd quartz-wm
     ACLOCAL="aclocal -I /opt/X11/share/aclocal" autoreconf -fvi
     PKG_CONFIG_PATH=/opt/X11/share/pkgconfig:/opt/X11/lib/pkgconfig ./configure --prefix=/opt/X11
     make
+```
