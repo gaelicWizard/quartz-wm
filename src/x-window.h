@@ -138,6 +138,10 @@
     Window _transient_for_id;
     x_window *_transient_for;
     x_list *_transients;
+
+    /* Stored _NET_WM_STATE */
+    long _net_wm_state_atoms[32];
+    int _net_wm_state_n_atoms;
 }
 
 - (Window) toplevel_id;

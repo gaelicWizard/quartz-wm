@@ -1434,6 +1434,11 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     if(_frame_behavior == XP_FRAME_CLASS_BEHAVIOR_STATIONARY)
         _atoms[n_atoms++] = atoms.net_wm_state_sticky;
 
+    if (n_atoms == _net_wm_state_n_atoms && !memcmp(_atoms, _net_wm_state_atoms, n_atoms))
+        return;
+    memcpy(_net_wm_state_atoms, _atoms, n_atoms);
+    _net_wm_state_n_atoms = n_atoms;
+
     XChangeProperty (x_dpy, _id, atoms.net_wm_state,
                      atoms.atom, 32, PropModeReplace, (unsigned char *) _atoms,
                      n_atoms);
