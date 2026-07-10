@@ -369,7 +369,7 @@ window_level_less (const void *a, const void *b)
     [self update_net_client_list_stacking];
 }
 
-- init_with_screen_id:(int)xscreen_id
+- (x_screen *) init_with_screen_id:(int)xscreen_id
 {
     self = [super init];
     if (self == nil)
@@ -610,7 +610,7 @@ window_level_less (const void *a, const void *b)
     }
 }
 
-- get_window:(Window)xwindow_id
+- (x_window *) get_window:(Window)xwindow_id
 {
     x_list *node;
 
@@ -632,7 +632,7 @@ window_level_less (const void *a, const void *b)
     return nil;
 }
 
-- get_window_by_osx_id:(xp_native_window_id)osxwindow_id
+- (x_window *) get_window_by_osx_id:(xp_native_window_id)osxwindow_id
 {
     x_list *node;
 
@@ -968,7 +968,7 @@ static inline BOOL MyNSPointInRect(NSPoint p, NSRect r) {
     }
 }
 
-- (id) find_window_at:(X11Point)p slop:(int)epsilon
+- (x_window *) find_window_at:(X11Point)p slop:(int)epsilon
 {
     int epsilon_squared = epsilon * epsilon;
     x_list *node;

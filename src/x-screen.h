@@ -67,7 +67,7 @@
 
 - (void) set_root_property:(const char *)name type:(const char *)type
                     length:(int)length data:(const long *)data;
-- init_with_screen_id:(int)id;
+- (x_screen *) init_with_screen_id:(int)id;
 - (void) update_geometry;
 - (void) focus_topmost:(Time)timestamp;
 - (x_list *) stacking_order:(x_list *)group;
@@ -80,8 +80,8 @@
 - (void) adopt_windows;
 - (void) unadopt_windows;
 - (void) error_shutdown;
-- get_window:(Window)xwindow_id;
-- get_window_by_osx_id:(xp_native_window_id)id;
+- (x_window *) get_window:(Window)xwindow_id;
+- (x_window *) get_window_by_osx_id:(xp_native_window_id)id;
 - (X11Rect) validate_window_position:(X11Rect)r titlebar_height:(size_t)titlebar_height;
 - (X11Rect) zoomed_rect:(X11Point)p;
 - (X11Rect) zoomed_rect;
@@ -92,7 +92,7 @@
 - (void) hide_all;
 - (void) show_all:(BOOL)flag;
 - (void) foreach_window:(SEL)selector;
-- find_window_at:(X11Point)p slop:(int)epsilon;
+- (x_window *) find_window_at:(X11Point)p slop:(int)epsilon;
 
 /* Convert geometry on this screen */
 - (X11Point) CGToX11Point:(CGPoint)p;

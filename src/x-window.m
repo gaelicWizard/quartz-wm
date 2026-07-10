@@ -484,7 +484,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     return X11RectMake(x, y, (int)winrect.width + x_pad_l + x_pad_r, (int)winrect.height + y_pad_t + y_pad_b);
 }
 
-- init_with_id:(Window)xwindow_id screen:screen initializing:(BOOL)flag {
+- (x_window *) init_with_id:(Window)xwindow_id screen:screen initializing:(BOOL)flag {
     self = [super init];
     if (self == nil)
         return nil;
