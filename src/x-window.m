@@ -2565,7 +2565,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     return [_screen validate_window_position:r titlebar_height:_frame_title_height];
 }
 
-- (X11Rect) validate_frame_rect:(X11Rect)r from_user:(BOOL)flag;
+- (X11Rect) validate_frame_rect:(X11Rect)r from_user:(BOOL)flag
 {
     return [self validate_frame_rect:r from_user:flag constrain:YES];
 }
