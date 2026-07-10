@@ -17,7 +17,7 @@ You can check out, build, and install the latest version with:
 ```shell
     git clone https://gitlab.freedesktop.org/xorg/app/quartz-wm.git
     cd quartz-wm
-    ACLOCAL="aclocal -I /opt/X11/share/aclocal" autoreconf -fvi
-    PKG_CONFIG_PATH=/opt/X11/share/pkgconfig:/opt/X11/lib/pkgconfig ./configure --prefix=/opt/X11
-    make
+    meson setup _build -Dpkg_config_path=/opt/X11/share/pkgconfig:/opt/X11/lib/pkgconfig --prefix=/opt/X11
+    meson compile -C _build
+    meson install -C _build
 ```
