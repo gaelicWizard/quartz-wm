@@ -404,9 +404,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
             r.y = w->_current_frame.y + WINDOW_PLACE_DELTA_Y;
 
             /* Shrink if there isn't room */
-            if(r.x + r.width > _screen->_width)
+            if(r.x + (int32_t) r.width > _screen->_width)
                 r.width = _screen->_width - r.x;
-            if(r.y + r.height > _screen->_height)
+            if(r.y + (int32_t) r.height > _screen->_height)
                 r.height = _screen->_height - r.y;
         }
     }

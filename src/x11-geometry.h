@@ -80,8 +80,8 @@ static inline bool X11RectEqualToRect(X11Rect a, X11Rect b) {
 }
 
 static inline bool X11RectContainsPoint(X11Rect r, X11Point p) {
-    return (r.x <= p.x && p.x <= r.x + r.width &&
-            r.y <= p.y && p.y <= r.y + r.height);
+    return (r.x <= p.x && p.x <= r.x + (int32_t) r.width &&
+            r.y <= p.y && p.y <= r.y + (int32_t) r.height);
 }
 
 static inline bool X11RectIsEmpty(X11Rect r) {
