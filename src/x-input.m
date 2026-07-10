@@ -719,7 +719,7 @@ x_event_colormap_notify (XColormapEvent *e)
 }
 
 static void
-x_event_mapping_notify (XMappingEvent *e)
+x_event_mapping_notify (XMappingEvent *e __unused)
 {
     x_update_keymap ();
 }
@@ -1011,8 +1011,9 @@ add_input_socket (int sock, CFOptionFlags callback_types,
 }
 
 static void
-x_input_callback (CFSocketRef sock, CFSocketCallBackType type,
-                  CFDataRef address, const void *data, void *info)
+x_input_callback (CFSocketRef sock __unused, CFSocketCallBackType type __unused,
+                  CFDataRef address __unused, const void *data __unused,
+                  void *info __unused)
 {
     x_input_run ();
 }

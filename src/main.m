@@ -114,7 +114,7 @@ x_ungrab_server (void)
 }
 
 static int
-x_init_error_handler (Display *dpy, XErrorEvent *e)
+x_init_error_handler (Display *dpy __unused, XErrorEvent *e __unused)
 {
     asl_log(aslc, NULL, ASL_LEVEL_ERR, "another window manager is running; exiting");
     exit(EXIT_FAILURE);
@@ -231,7 +231,7 @@ x_update_keymap (void)
 }
 
 static int
-x_io_error_handler (Display *dpy)
+x_io_error_handler (Display *dpy __unused)
 {
     /* We lost our connection to the server. */
 
@@ -690,7 +690,7 @@ x_bring_one_to_front (Time timestamp)
 }
 
 void
-x_bring_all_to_front (Time timestamp)
+x_bring_all_to_front (Time timestamp __unused)
 {
     x_list *node;
 
@@ -703,7 +703,7 @@ x_bring_all_to_front (Time timestamp)
 }
 
 void
-x_hide_all (Time timestamp)
+x_hide_all (Time timestamp __unused)
 {
     x_list *node;
 
@@ -885,8 +885,8 @@ static inline void prefs_read(void) {
     enable_key_equivalents = prefs_get_bool (CFSTR (PREFS_ENABLE_KEY_EQUIVALENTS), enable_key_equivalents);
 }
 
-static void signal_handler_cb(CFRunLoopObserverRef observer,
-                              CFRunLoopActivity activity, void *info) {
+static void signal_handler_cb(CFRunLoopObserverRef observer __unused,
+                              CFRunLoopActivity activity __unused, void *info __unused) {
 
     if(do_shutdown)
         x_shutdown();
@@ -926,8 +926,9 @@ static void signal_handler_cb_init(void) {
     CFRunLoopAddObserver(CFRunLoopGetCurrent(), ref, kCFRunLoopDefaultMode);
 }
 
-static void appearance_pref_changed_cb(CFNotificationCenterRef center, void *observer,
-                CFStringRef name, const void *object, CFDictionaryRef userInfo)
+static void appearance_pref_changed_cb(CFNotificationCenterRef center __unused,
+                void *observer __unused, CFStringRef name __unused,
+                const void *object __unused, CFDictionaryRef userInfo __unused)
 {
     prefs_read();
 }
