@@ -75,7 +75,11 @@ BOOL enable_key_equivalents = YES; /* quartz-wm doesn't use this per
                                     * not to display shortcuts when key
                                     * equivalents are disabled. */
 
+#if defined(MAC_OS_X_VERSION_MIN_REQUIRED) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_12
+os_log_t qwm_log;
+#else
 aslclient aslc;
+#endif
 
 XAppleWMSendPSNProcPtr _XAppleWMSendPSN;
 XAppleWMAttachTransientProcPtr _XAppleWMAttachTransient;
@@ -116,7 +120,7 @@ x_ungrab_server (void)
 static int
 x_init_error_handler (Display *dpy __unused, XErrorEvent *e __unused)
 {
-    asl_log(aslc, NULL, ASL_LEVEL_ERR, "another window manager is running; exiting");
+    qwm_log_error("another window manager is running; exiting");
     exit(EXIT_FAILURE);
 }
 
@@ -253,7 +257,7 @@ x_init (void)
     x_dpy = XOpenDisplay (NULL);
     if (x_dpy == NULL)
     {
-        asl_log(aslc, NULL, ASL_LEVEL_ERR, "can't open default display");
+        qwm_log_error("can't open default display");
         exit(EXIT_FAILURE);
     }
 
@@ -324,14 +328,14 @@ x_init (void)
     if (!XShapeQueryExtension (x_dpy, &x_shape_event_base,
                                &x_shape_error_base))
     {
-        asl_log(aslc, NULL, ASL_LEVEL_ERR, "can't open SHAPE server extension");
+        qwm_log_error("can't open SHAPE server extension");
         exit(EXIT_FAILURE);
     }
 
     if (!XAppleWMQueryExtension (x_dpy, &x_apple_wm_event_base,
                                  &x_apple_wm_error_base))
     {
-        asl_log(aslc, NULL, ASL_LEVEL_ERR, "can't open AppleWM server extension");
+        qwm_log_error("can't open AppleWM server extension");
         exit(EXIT_FAILURE);
     }
 
@@ -361,7 +365,7 @@ x_init (void)
     for (i = 0; i < ScreenCount (x_dpy); i++) {
         x_screen *s = [[x_screen alloc] init_with_screen_id:i];
         if(s == nil) {
-            asl_log(aslc, NULL, ASL_LEVEL_ERR, "Memory allocation error");
+            qwm_log_error("Memory allocation error");
             exit(EXIT_FAILURE);
         }
 
@@ -774,7 +778,7 @@ static void start_auto_quit(void) {
     if(auto_quit_timer) {
         CFRunLoopAddTimer(CFRunLoopGetCurrent(), auto_quit_timer, kCFRunLoopCommonModes);
     } else {
-        asl_log(aslc, NULL, ASL_LEVEL_WARNING, "couldn't create a shutdown timer, quitting now.");
+        qwm_log_warning("couldn't create a shutdown timer, quitting now.");
         x_shutdown();
     }
 }
@@ -951,8 +955,6 @@ int main (int argc, const char *argv[]) {
     NSAutoreleasePool *pool;
     int i;
     const char *s;
-    char *asl_facility;
-    uint32_t asl_opts;
 
     pool = [[NSAutoreleasePool alloc] init];
 
@@ -990,16 +992,7 @@ int main (int argc, const char *argv[]) {
 
     prefs_read();
 
-    asl_facility = strdup(app_prefs_domain);
-    assert(asl_facility);
-    if(strcmp(asl_facility + strlen(asl_facility) - 4, ".X11") == 0)
-        asl_facility[strlen(asl_facility) - 4] = '\0';
-
-    asl_opts = ASL_OPT_NO_DELAY;
-    if(getenv("DEBUG"))
-        asl_opts |= ASL_OPT_STDERR;
-
-    aslc = asl_open("quartz-wm", asl_facility, asl_opts);
+    qwm_log_init(app_prefs_domain);
 
     signal_handler_cb_init();
     CFNotificationCenterAddObserver(CFNotificationCenterGetDistributedCenter(),
@@ -1020,7 +1013,7 @@ int main (int argc, const char *argv[]) {
         NS_HANDLER
         NSString *str = [NSString stringWithFormat:@"%@ - %@",
                          [localException name], [localException reason]];
-        asl_log(aslc, NULL, ASL_LEVEL_ERR, "caught exception: %s", [str UTF8String]);
+        qwm_log_error("caught exception: %s", [str UTF8String]);
         NS_ENDHANDLER
     }
 
@@ -1152,6 +1145,68 @@ const char *str_for_atom(Atom atom) {
     return "(unknown atom)";
 }
 
+#if defined(MAC_OS_X_VERSION_MIN_REQUIRED) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_12
+
+void qwm_log_init (const char *prefs_domain) {
+    char *subsystem = strdup(prefs_domain);
+    assert(subsystem);
+    if(strcmp(subsystem + strlen(subsystem) - 4, ".X11") == 0)
+        subsystem[strlen(subsystem) - 4] = '\0';
+
+    qwm_log = os_log_create(subsystem, "quartz-wm");
+    free(subsystem);
+}
+
+void debug_asl (const char *file, const char *function, int line, const char *fmt, ...) {
+    va_list args;
+    char *msg = NULL;
+
+    va_start(args, fmt);
+    vasprintf(&msg, fmt, args);
+    va_end(args);
+
+    if(msg) {
+        os_log_debug(qwm_log, "%{public}s:%d %{public}s: %{public}s", file, line, function, msg);
+        free(msg);
+    }
+}
+
+/* debug_printf is kept around for compatibility with older dock-support.o */
+void
+debug_printf (const char *fmt, ...)
+{
+    va_list args;
+    char *msg = NULL;
+
+    va_start(args, fmt);
+    vasprintf(&msg, fmt, args);
+    va_end(args);
+
+    if(msg) {
+        os_log_debug(qwm_log, "%{public}s", msg);
+        free(msg);
+    }
+}
+
+#else
+
+void qwm_log_init (const char *prefs_domain) {
+    char *asl_facility;
+    uint32_t asl_opts;
+
+    asl_facility = strdup(prefs_domain);
+    assert(asl_facility);
+    if(strcmp(asl_facility + strlen(asl_facility) - 4, ".X11") == 0)
+        asl_facility[strlen(asl_facility) - 4] = '\0';
+
+    asl_opts = ASL_OPT_NO_DELAY;
+    if(getenv("DEBUG"))
+        asl_opts |= ASL_OPT_STDERR;
+
+    aslc = asl_open("quartz-wm", asl_facility, asl_opts);
+    free(asl_facility);
+}
+
 void debug_asl (const char *file, const char *function, int line, const char *fmt, ...) {
     va_list args;
     aslmsg msg = asl_new(ASL_TYPE_MSG);
@@ -1185,3 +1240,5 @@ debug_printf (const char *fmt, ...)
     asl_vlog(aslc, NULL, ASL_LEVEL_DEBUG, fmt, args);
     va_end(args);
 }
+
+#endif

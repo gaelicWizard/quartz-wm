@@ -89,32 +89,29 @@ Show each window's key equivalent, if it has one, in its title bar.
 .El
 .Sh LOGGING
 .Pp
-quartz-wm sends messages to
-.Xr syslogd 8
-using
-.Xr asl 3 .
-These logs are sent to the __bundle_id_prefix__ facility, and you can watch
-these logs using the following
-.Xr syslog 1
+quartz-wm sends messages to the unified logging system using
+.Xr os_log 3 .
+These logs use the __bundle_id_prefix__ subsystem, and you can watch them using
+the following
+.Xr log 1
 command:
 .Bl -tag -width indent
-.It $ syslog -w -k Facility eq __bundle_id_prefix__
+.It $ log stream --predicate 'subsystem == "__bundle_id_prefix__"'
 .El
 .Pp
-By default, debugging logs are filtered out.  You can adjust the filter to
-print debugging information for the running quartz-wm with this
-.Xr
-syslog 1
-command
+By default, debugging logs are filtered out.  You can enable debug-level logging
+for quartz-wm with this
+.Xr log 1
+command:
 .Bl -tag -width indent
-.It $ syslog -c quartz-wm -d
+.It $ log config --subsystem __bundle_id_prefix__ --mode 'level:debug'
 .El
 .Pp
 See
-.Xr syslog 1
+.Xr log 1
 or
-.Xr asl 3
-for more information on syslog filtering.
+.Xr os_log 3
+for more information on unified logging.
 .Sh ENVIRONMENT VARIABLES
 .Pp
 .Bl -tag -width indent
@@ -125,7 +122,11 @@ This variable is used as Ar domain if the Fl -prefs-domain command line option
 is not given.  If neither Fl -prefs-domain nor X11_PREFS_DOMAIN are set, then
 the default value of __bundle_id_prefix__.X11 is used instead.
 .It DEBUG
-If this variable is set, debug logging will be printed to stderr in addition to asl.
+On legacy builds that log through
+.Xr asl 3 ,
+setting this variable also prints logging to stderr.  Builds that log through
+.Xr os_log 3
+ignore it; see the LOGGING section for how to enable debug logging there.
 .El
 .Sh SEE ALSO
 .Xr X 7 ,

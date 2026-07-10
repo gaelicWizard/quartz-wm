@@ -602,7 +602,7 @@ x_event_configure_notify (XConfigureEvent *e)
         if (s != nil)
         {
             if(!XRRUpdateConfiguration((XEvent *)e)) {
-                asl_log(aslc, NULL, ASL_LEVEL_WARNING, "XRRUpdateConfiguration failed.");
+                qwm_log_warning("XRRUpdateConfiguration failed.");
             }
 
             [s update_geometry];

@@ -25,7 +25,31 @@
 #ifndef QUARTZ_WM_H
 #define QUARTZ_WM_H 1
 
+#include <AvailabilityMacros.h>
+
+/*
+ * ASL was deprecated in macOS 10.12 in favor of os_log(3).  Dispatch logging to
+ * os_log when our deployment target is 10.12+ and keep the asl fallback for
+ * older targets.
+ */
+#if defined(MAC_OS_X_VERSION_MIN_REQUIRED) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_12
+#include <os/log.h>
+
+extern os_log_t qwm_log;
+
+#define qwm_log_error(fmt, args...)   os_log_error(qwm_log, fmt, ##args)
+#define qwm_log_warning(fmt, args...) os_log(qwm_log, fmt, ##args)
+#else
 #include <asl.h>
+
+extern aslclient aslc;
+
+#define qwm_log_error(fmt, args...)   asl_log(aslc, NULL, ASL_LEVEL_ERR, fmt, ##args)
+#define qwm_log_warning(fmt, args...) asl_log(aslc, NULL, ASL_LEVEL_WARNING, fmt, ##args)
+#endif
+
+extern void qwm_log_init(const char *prefs_domain);
+
 
 #define Cursor OSX_Cursor
 #define Picture OSX_Picture
@@ -110,7 +134,6 @@ extern int x_allocate_window_shortcut (void);
 extern void x_release_window_shortcut (int x);
 extern Time x_current_timestamp (void);
 
-extern aslclient aslc;
 extern Display *x_dpy;
 extern unsigned int x_meta_mod;
 extern int x_shape_event_base, x_shape_error_base;

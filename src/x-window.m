@@ -2159,7 +2159,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     }
     else
     {
-        asl_log(aslc, NULL, ASL_LEVEL_WARNING, "couldn't minimize window: %d", (int) err);
+        qwm_log_warning("couldn't minimize window: %d", (int) err);
     }
 }
 
@@ -2220,7 +2220,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         if (!(tell_dock && anim))
             [self uncollapse_finished:YES];
     } else {
-        asl_log(aslc, NULL, ASL_LEVEL_WARNING, "couldn't restore window: %d", (int) err);
+        qwm_log_warning("couldn't restore window: %d", (int) err);
 
         _minimized = YES;
 

@@ -185,7 +185,7 @@ type:(const char *)type length:(int)length data:(const long *)data
                     if (_screen_region == NULL) {
                         _screen_region = (X11Region *)malloc(sizeof(X11Region));
                         if(!_screen_region) {
-                            asl_log(aslc, NULL, ASL_LEVEL_ERR, "Memory allocation error.");
+                            qwm_log_error("Memory allocation error.");
                             abort();
                         }
 
@@ -223,7 +223,7 @@ type:(const char *)type length:(int)length data:(const long *)data
         _main_head = X11RectMake(_x, _y, _width, _height);
         _screen_region = (X11Region *)malloc(sizeof(X11Region));
         if(!_screen_region) {
-            asl_log(aslc, NULL, ASL_LEVEL_ERR, "Memory allocation error.");
+            qwm_log_error("Memory allocation error.");
             abort();
         }
         pixman_region32_init_rect(_screen_region, _x, _y, _width, _height);
@@ -745,7 +745,7 @@ window_level_less (const void *a, const void *b)
                     ret.x = dock_rect.x - 40;
                     break;
                 default:
-                    asl_log(aslc, NULL, ASL_LEVEL_WARNING, "Invalid response from qwm_dock_get_orientation()");
+                    qwm_log_warning("Invalid response from qwm_dock_get_orientation()");
                     break;
             }
         }
