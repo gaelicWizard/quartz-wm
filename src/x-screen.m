@@ -443,7 +443,7 @@ window_level_less (const void *a, const void *b)
 {
     x_window *w;
     x_list *sl;
-    CGError err;
+    xp_error err;
     xp_bool isVisible;
 
     for(sl = _stacking_list; sl; sl = sl->next) {
