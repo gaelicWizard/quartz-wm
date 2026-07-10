@@ -26,7 +26,11 @@
 #define __DOCK_SUPPORT_H__
 
 #include <Xplugin.h>
+#define Cursor OSX_Cursor
+#define Picture OSX_Picture
 #include <ApplicationServices/ApplicationServices.h>
+#undef Picture
+#undef Cursor
 #include <objc/objc.h>
 
 #ifdef XPLUGIN_DOCK_SUPPORT
