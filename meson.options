@@ -1,0 +1,4 @@
+option('bundle-id-prefix', type: 'string', value: 'org.x',
+       description: 'Prefix to use for bundle identifiers')
+option('xplugin-dock-support', type: 'boolean', value: true,
+       description: 'Use libXplugin directly for dock support')

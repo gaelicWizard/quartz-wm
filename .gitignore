@@ -16,3 +16,7 @@ stamp-h1
 
 Makefile.in
 Makefile
+
+# meson build directories
+/_build*/
+/build/
