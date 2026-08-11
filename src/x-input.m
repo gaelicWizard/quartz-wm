@@ -606,6 +606,7 @@ x_event_configure_notify (XConfigureEvent *e)
             }
 
             [s update_geometry];
+            [s update_net_workarea];
             [s foreach_window:@selector (validate_position)];
         }
     }

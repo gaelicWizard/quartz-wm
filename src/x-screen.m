@@ -39,6 +39,7 @@
 
 @interface x_screen (local)
 - (void) net_wm_init;
+- (void) update_net_workarea;
 @end
 
 @implementation x_screen
@@ -56,6 +57,7 @@ static const char *net_wm_supported[] = {
     "_NET_CLOSE_WINDOW",
     "_NET_SUPPORTED",
     "_NET_SUPPORTING_WM_CHECK",
+    "_NET_WORKAREA",
     "_NET_WM_ACTION_CLOSE",
     "_NET_WM_ACTION_FULLSCREEN",
     "_NET_WM_ACTION_MAXIMIZE_HORZ",
@@ -408,6 +410,28 @@ window_level_less (const void *a, const void *b)
     [super dealloc];
 }
 
+- (void) update_net_workarea
+{
+    X11Rect workarea;
+    long data[4];
+
+    workarea = [self zoomed_rect];
+
+    data[0] = workarea.x;
+    data[1] = workarea.y;
+    data[2] = workarea.width;
+    data[3] = workarea.height;
+
+    [self set_root_property:"_NET_WORKAREA"
+                       type:"CARDINAL"
+                       length:4
+                       data:data];
+
+    DB("_NET_WORKAREA: %ld,%ld %ldx%ld",
+       data[0], data[1], data[2], data[3]);
+}
+
+
 - (void) net_wm_init
 {
     long data, *supported_atoms;
@@ -436,6 +460,9 @@ window_level_less (const void *a, const void *b)
 
         [self set_root_property:"_NET_SUPPORTED"
                            type:"ATOM" length:n data:supported_atoms];
+
+        [self update_net_workarea];
+
     }
 }
 
