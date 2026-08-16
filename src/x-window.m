@@ -62,6 +62,9 @@
 - (void) do_fullscreen:(BOOL)flag;
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock with_animation:(BOOL)anim;
 - (x_list *) transient_group;
+- (x_list *) transient_descendants;
+- (void) collapse_transients;
+- (void) uncollapse_transients;
 - (NSString *) resizing_title;
 - (NSString *) title;
 - (X11Rect) validate_frame_rect:(X11Rect)r
@@ -221,6 +224,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         [self do_uncollapse_and_tell_dock:YES with_animation:NO];
     }
 
+    if(_collapsed_with_parent) {
+        [self uncollapse_with_parent];
+    }
+
     if(_shaded) {
         [self do_unshade:CurrentTime];
     }
@@ -258,6 +265,13 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     /* Update our children to not be transient for us */
     if(_transients) {
         x_list *node;
+
+        /* We're about to stop being their parent, so nothing would restore
+         * anything we left collapsed on our behalf. This walks the whole
+         * subtree, not just our direct children.
+         */
+        [self uncollapse_transients];
+
         for(node = _transients; node; node = node->next) {
             x_window *child = node->data;
             child->_transient_for = NULL;
@@ -1417,7 +1431,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     if(_modal)
         _atoms[n_atoms++] = atoms.net_wm_state_modal;
-    if(_minimized)
+    if(_minimized || _collapsed_with_parent)
         _atoms[n_atoms++] = atoms.net_wm_state_hidden;
     if(_shaded)
         _atoms[n_atoms++] = atoms.net_wm_state_shaded;
@@ -1694,6 +1708,15 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
             _XAppleWMAttachTransient(x_dpy, _frame_id, transient_frame_id);
         }
     }
+
+    /* Don't leave a dialog stranded on screen when the window it belongs to is
+     * already iconized. Guarded on _reparented because the first update_parent
+     * during init runs before we have a frame.
+     */
+    if(_reparented && _transient_for &&
+       (_transient_for->_minimized || _transient_for->_collapsed_with_parent)) {
+        [self collapse_with_parent];
+    }
 }
 
 - (void) update_group
@@ -1800,6 +1823,41 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     } while (again);
 
     return group;
+}
+
+/* Collect our transient descendants, nearest first, excluding self.
+ *
+ * Unlike transient_group this only walks *down* the WM_TRANSIENT_FOR tree, so
+ * iconizing a dialog doesn't drag its parent along with it. Clients can leave
+ * cycles in the tree, so keep track of what we've already visited.
+ */
+- (x_list *) transient_descendants
+{
+    x_list *pending, *seen, *node;
+
+    /* self is only in "seen" as a cycle sentinel; it's removed on the way out. */
+    seen = x_list_prepend (NULL, self);
+    pending = x_list_copy (_transients);
+
+    while (pending != NULL)
+    {
+        x_window *w;
+
+        pending = x_list_pop (pending, (void **) &w);
+
+        if (w == NULL || x_list_find (seen, w))
+            continue;
+
+        seen = x_list_append (seen, w);
+
+        for (node = w->_transients; node != NULL; node = node->next)
+        {
+            if (!x_list_find (seen, node->data))
+                pending = x_list_append (pending, node->data);
+        }
+    }
+
+    return x_list_remove (seen, self);
 }
 
 - (x_list *) window_group
@@ -1959,6 +2017,18 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 {
     TRACE ();
 
+    /* Clear our own flag before asking our parent, so a client-supplied
+     * WM_TRANSIENT_FOR cycle can't send us around this loop forever. */
+    if (_collapsed_with_parent)
+    {
+        [self uncollapse_with_parent];
+
+        /* Whoever collapsed us owns the Dock tile for the group, so restoring
+         * the group means restoring them. */
+        if (_transient_for != NULL)
+            [_transient_for show];
+    }
+
     [self do_unhide];
 
     if (_minimized)
@@ -2071,7 +2141,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
 - (void) map_unmap_client
 {
-    BOOL unmapped = _shaded || _hidden || _minimized || _unmapped;
+    BOOL unmapped = _shaded || _hidden || _minimized || _collapsed_with_parent || _unmapped;
 
     if (unmapped && !_client_unmapped)
     {
@@ -2128,7 +2198,90 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     [self set_wm_state:IconicState];
     [self map_unmap_client];
 
+    [self collapse_transients];
+
     [_screen window_hidden:self];
+}
+
+/* Iconize our transient descendants along with us.
+ *
+ * The native window attachment set up by XAppleWMAttachTransient orders the
+ * children out with their parent the first time, but that relationship does not
+ * survive the parent's frame being unmapped here and remapped on restore, so we
+ * can't rely on it to keep a group together. <https://github.com/XQuartz/XQuartz/issues/192>
+ */
+- (void) collapse_transients
+{
+    x_list *descendants, *node;
+
+    descendants = [self transient_descendants];
+
+    for (node = descendants; node != NULL; node = node->next)
+        [(x_window *) node->data collapse_with_parent];
+
+    x_list_free (descendants);
+}
+
+- (void) uncollapse_transients
+{
+    x_list *descendants, *node;
+
+    descendants = [self transient_descendants];
+
+    for (node = descendants; node != NULL; node = node->next)
+        [(x_window *) node->data uncollapse_with_parent];
+
+    x_list_free (descendants);
+}
+
+/* Iconize because an ancestor was iconized. Deliberately does not talk to the
+ * Dock: the group gets a single tile, owned by the window the user acted on.
+ */
+- (void) collapse_with_parent
+{
+    if (_collapsed_with_parent || _minimized || _removed)
+        return;
+
+    TRACE ();
+
+    _collapsed_with_parent = YES;
+
+    if (_reparented)
+        XUnmapWindow (x_dpy, _frame_id);
+
+    [self set_wm_state:IconicState];
+    [self map_unmap_client];
+
+    DB ("update_net_wm_state_property from collapse_with_parent");
+    [self update_net_wm_state_property];
+
+    [_screen window_hidden:self];
+}
+
+- (void) uncollapse_with_parent
+{
+    if (!_collapsed_with_parent)
+        return;
+
+    TRACE ();
+
+    _collapsed_with_parent = NO;
+
+    [self map_unmap_client];
+
+    /* _hidden and _minimized are independent of us and still hold the window
+     * down if they're set; leave the frame unmapped for whoever owns them. */
+    if (_reparented && !_minimized && !_hidden)
+    {
+        XMapWindow (x_dpy, _frame_id);
+        [self decorate];
+    }
+
+    [self set_wm_state:NormalState];
+    [self send_configure];
+
+    DB ("update_net_wm_state_property from uncollapse_with_parent");
+    [self update_net_wm_state_property];
 }
 
 - (void) do_collapse
@@ -2139,7 +2292,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     DB ("_minimized: %s _animating: %s", _minimized ? "YES" : "NO", _animating ? "YES" : "NO");
 
-    if (_minimized || _animating)
+    /* A client can ask us to iconize a window we already iconized along with its
+     * parent; it has no Dock tile of its own to genie into, so there's nothing
+     * to do. */
+    if (_minimized || _animating || _collapsed_with_parent)
         return;
 
     wid = [self get_osx_id];
@@ -2173,8 +2329,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     XDeleteProperty (x_dpy, _frame_id, atoms.apple_no_order_in);
 
-    if(success)
+    if(success) {
+        [self uncollapse_transients];
         [self raise];
+    }
 }
 
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock with_animation:(BOOL)anim
@@ -2418,7 +2576,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     [self map_unmap_client];
 
-    if (_reparented && !_minimized)
+    if (_reparented && !_minimized && !_collapsed_with_parent)
     {
         XMapWindow (x_dpy, _frame_id);
         [self decorate];

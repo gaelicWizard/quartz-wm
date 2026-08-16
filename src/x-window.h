@@ -68,6 +68,14 @@
     unsigned _deleted :1;
     unsigned _focused :1;
     unsigned _minimized :1;
+
+    /* Set when we were iconized as part of our WM_TRANSIENT_FOR ancestor's
+     * group rather than in our own right. Such windows are unmapped and marked
+     * IconicState, but have no Dock tile of their own; they are restored when
+     * the ancestor that collapsed them is restored.
+     */
+    unsigned _collapsed_with_parent :1;
+
     unsigned _unmapped :1;
     unsigned _always_click_through :1;
     unsigned _movable :1;
@@ -175,6 +183,8 @@
 - (void) do_collapse;
 - (void) do_uncollapse;
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock;
+- (void) collapse_with_parent;
+- (void) uncollapse_with_parent;
 - (void) do_zoom;
 - (void) do_shade:(Time)timestamp;
 - (void) do_unshade:(Time)timestamp;

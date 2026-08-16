@@ -131,7 +131,7 @@ next_window (Time timestamp, Bool reversed)
         x = list_next (lst, w);
 
         /* Skip minimized windows. */
-        while (x != nil && x != w && x->_minimized)
+        while (x != nil && x != w && (x->_minimized || x->_collapsed_with_parent))
             x = list_next (lst, x);
 
         [x activate:timestamp];
