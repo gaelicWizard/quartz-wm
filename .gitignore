@@ -1,5 +1,4 @@
 /.claude/
-*.md
 # meson build directories
 /_build*/
 /build/
