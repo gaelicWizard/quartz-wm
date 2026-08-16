@@ -62,7 +62,11 @@
 
     Window _net_wm_window;
 
+    /* Last _NET_WORKAREA we published, so we can skip redundant updates. */
+    X11Rect _workarea;
+
     unsigned _updates_disabled :1;
+    unsigned _workarea_valid :1;
 }
 
 - (void) set_root_property:(const char *)name type:(const char *)type
