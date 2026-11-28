@@ -172,6 +172,7 @@ struct atoms_struct_t {
     Atom net_wm_action_resize;
     Atom net_wm_action_shade;
     Atom net_wm_allowed_actions;
+    Atom net_wm_icon;
     Atom net_wm_name;
     Atom net_wm_state;
     Atom net_wm_state_fullscreen;

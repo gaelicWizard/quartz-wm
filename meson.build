@@ -84,3 +84,4 @@ endif
 
 subdir('src')
 subdir('man')
+subdir('tests')

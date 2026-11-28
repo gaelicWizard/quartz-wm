@@ -28,8 +28,11 @@
 
 #include "utils.h"
 #include "quartz-wm.h"
+#include "icon.h"
 
 #include <X11/Xatom.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <math.h>
 
 int
 x_get_property (Window xwindow_id, Atom atom, long *dest,
@@ -112,5 +115,103 @@ x_get_string_property (Window xwindow_id, Atom atom)
 
     XFree (data);
 
+    return ret;
+}
+
+uint32_t *
+qwm_icon_scale (const uint32_t *argb, unsigned int w, unsigned int h,
+                unsigned int max_size, unsigned int *out_w, unsigned int *out_h)
+{
+    CGColorSpaceRef cs;
+    CGDataProviderRef provider;
+    CGImageRef image;
+    CGContextRef ctx;
+    uint32_t *out;
+    double s;
+    unsigned int ow, oh;
+
+    if (w == 0 || h == 0 || max_size == 0)
+        return NULL;
+
+    s = MIN (1.0, (double)max_size / MAX (w, h));
+    ow = MAX (1, (unsigned int)lround (w * s));
+    oh = MAX (1, (unsigned int)lround (h * s));
+
+    out = calloc ((size_t)ow * oh, sizeof (*out));
+    if (out == NULL)
+        return NULL;
+
+    cs = CGColorSpaceCreateWithName (kCGColorSpaceSRGB);
+    provider = CGDataProviderCreateWithData (NULL, argb, (size_t)w * h * 4, NULL);
+    image = CGImageCreate (w, h, 8, 32, (size_t)w * 4, cs,
+                           kCGImageAlphaFirst | kCGBitmapByteOrder32Host,
+                           provider, NULL, false, kCGRenderingIntentDefault);
+    ctx = CGBitmapContextCreate (out, ow, oh, 8, (size_t)ow * 4, cs,
+                                 kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+
+    if (image != NULL && ctx != NULL) {
+        CGContextSetInterpolationQuality (ctx, kCGInterpolationHigh);
+        CGContextDrawImage (ctx, CGRectMake (0, 0, ow, oh), image);
+    } else {
+        free (out);
+        out = NULL;
+    }
+
+    if (ctx != NULL)
+        CGContextRelease (ctx);
+    if (image != NULL)
+        CGImageRelease (image);
+    CGDataProviderRelease (provider);
+    CGColorSpaceRelease (cs);
+
+    if (out != NULL) {
+        *out_w = ow;
+        *out_h = oh;
+    }
+    return out;
+}
+
+uint32_t *
+x_get_net_wm_icon (Window xwindow_id, unsigned int max_size,
+                   unsigned int *width, unsigned int *height)
+{
+    Atom type;
+    int format;
+    unsigned long nitems, bytes_after, offset, i, n;
+    unsigned char *data = NULL;
+    const unsigned long *items;
+    unsigned int w, h;
+    uint32_t *packed, *ret;
+
+    /* Read at most the cap. The image walk keeps the complete images in a longer property. */
+    if (XGetWindowProperty (x_dpy, xwindow_id, atoms.net_wm_icon, 0, QWM_NET_WM_ICON_MAX_ITEMS,
+                            False, XA_CARDINAL, &type, &format, &nitems, &bytes_after,
+                            &data) != Success)
+        return NULL;
+
+    if (data == NULL || type != XA_CARDINAL || format != 32) {
+        if (data != NULL)
+            XFree (data);
+        return NULL;
+    }
+
+    items = (const unsigned long *)data;
+    if (!qwm_net_wm_icon_select (items, nitems, max_size, &offset, &w, &h)) {
+        XFree (data);
+        return NULL;
+    }
+
+    n = (unsigned long)w * h;
+    packed = malloc (n * sizeof (*packed));
+    if (packed == NULL) {
+        XFree (data);
+        return NULL;
+    }
+    for (i = 0; i < n; i++)
+        packed[i] = (uint32_t)(items[offset + i] & 0xffffffffUL);
+    XFree (data);
+
+    ret = qwm_icon_scale (packed, w, h, max_size, width, height);
+    free (packed);
     return ret;
 }

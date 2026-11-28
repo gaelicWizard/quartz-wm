@@ -84,6 +84,12 @@
     NSString *_title;
     int _shortcut_index;		/* 0 for unset */
 
+    /* Cached title bar icon: premultiplied ARGB, or NULL. */
+    uint32_t *_icon_argb;
+    unsigned short _icon_width, _icon_height;
+    unsigned _icon_update_pending :1;
+    unsigned _icon_net_dirty :1;
+
 @private
     unsigned _set_shape :1;
     unsigned _decorated :1;

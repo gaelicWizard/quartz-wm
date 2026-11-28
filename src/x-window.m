@@ -45,6 +45,8 @@
 - (void) update_wm_name;
 - (void) update_wm_protocols;
 - (void) update_wm_hints;
+- (void) update_icon;
+- (void) schedule_icon_update:(NSTimeInterval)delay;
 - (void) update_size_hints;
 - (void) update_frame;
 - (void) update_net_wm_type_hints;
@@ -532,6 +534,12 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     /* Window grouping hints */
     [self update_parent];
     [self update_wm_hints];
+    /* An adopted window is read later, outside the server grab. Otherwise read
+     * now, so that the first frame draw has the icon. */
+    if (flag)
+        [self schedule_icon_update:0];
+    else
+        [self update_icon];
     [self update_group];
 
     /* Get our colormap */
@@ -1175,6 +1183,65 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     _wm_hints = XGetWMHints (x_dpy, _id);
 }
 
+- (void) update_icon
+{
+    unsigned int w = 0, h = 0;
+    uint32_t *argb;
+
+    argb = x_get_net_wm_icon (_id, QWM_TITLE_ICON_PIXELS, &w, &h);
+
+    /* A BadWindow from the read can remove the window. */
+    if (_removed) {
+        free (argb);
+        return;
+    }
+    if (argb == NULL && _icon_argb == NULL)
+        return;
+    if (argb != NULL && _icon_argb != NULL && w == _icon_width && h == _icon_height
+        && memcmp (argb, _icon_argb, (size_t)w * h * sizeof (*argb)) == 0) {
+        free (argb);
+        return;
+    }
+
+    free (_icon_argb);
+    _icon_argb = argb;
+    _icon_width = w;
+    _icon_height = h;
+
+    [self decorate];
+}
+
+/* Icon reads are deferred to the run loop. That keeps them out of a server
+ * grab, and a client that rewrites its icon in a loop costs at most one read
+ * per QWM_ICON_UPDATE_DELAY.
+ */
+#define QWM_ICON_UPDATE_DELAY 0.1
+
+- (void) schedule_icon_update:(NSTimeInterval)delay
+{
+    _icon_net_dirty = YES;
+    if (_icon_update_pending)
+        return;
+
+    _icon_update_pending = YES;
+    [self performSelector:@selector(run_icon_update) withObject:nil afterDelay:delay];
+}
+
+- (void) run_icon_update
+{
+    _icon_update_pending = NO;
+    if (_removed)
+        return;
+
+    if (_icon_net_dirty) {
+        _icon_net_dirty = NO;
+        [self update_icon];
+    }
+
+    /* Flush the draw, and handle events that the reads queued, as the socket source does not see them. */
+    x_input_run ();
+}
+
 - (void) update_size_hints
 {
     XGetWMNormalHints (x_dpy, _id, &_size_hints, &_size_hints_supplied);
@@ -1743,6 +1810,8 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     } else if(atom == atoms.wm_hints) {
         [self update_wm_hints];
         [self update_group];
+    } else if (atom == atoms.net_wm_icon) {
+        [self schedule_icon_update:QWM_ICON_UPDATE_DELAY];
     } else if(atom == atoms.wm_normal_hints) {
         [self update_frame]; // calls [self update_size_hints]
     } else if(atom == atoms.wm_protocols) {
@@ -2101,6 +2170,8 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     if(_wm_hints != NULL)
         XFree (_wm_hints);
+
+    free (_icon_argb);
 
     if(_title != NULL)
         [_title release];

@@ -35,4 +35,21 @@ extern int x_get_property (Window xwindow_id, Atom atom, long *dest,
                            unsigned int dest_size, unsigned int min_items);
 extern NSString *x_get_string_property (Window xwindow_id, Atom atom);
 
+/* 16 pt title bar icon slot at a backing scale of 2. */
+#define QWM_TITLE_ICON_PIXELS 32
+
+/* Most _NET_WM_ICON items read (2 MB on the wire): a full 512..16 icon set fits. */
+#define QWM_NET_WM_ICON_MAX_ITEMS (1L << 19)
+
+/* Scale ARGB (not premultiplied, host order) to fit MAX_SIZE x MAX_SIZE. The
+ * image is not scaled up. Return a malloc'd premultiplied ARGB buffer, or NULL
+ * for a failed allocation.
+ */
+extern uint32_t *qwm_icon_scale (const uint32_t *argb, unsigned int w, unsigned int h,
+                                 unsigned int max_size, unsigned int *out_w, unsigned int *out_h);
+
+/* Return qwm_icon_scale() of the best _NET_WM_ICON image, or NULL. */
+extern uint32_t *x_get_net_wm_icon (Window xwindow_id, unsigned int max_size,
+                                    unsigned int *width, unsigned int *height);
+
 #endif /* UTILS_H */
