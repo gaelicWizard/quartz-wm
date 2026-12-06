@@ -41,14 +41,28 @@ frame_titlebar_height (xp_frame_class class)
     return h;
 }
 
+static BOOL
+icon_is_transparent (const uint32_t *argb, size_t n)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        if ((argb[i] >> 24) != 0)
+            return NO;
+    }
+    return YES;
+}
+
 void
 draw_frame (int screen, Window xwindow_id, X11Rect outer_r, X11Rect inner_r,
             xp_frame_class class, xp_frame_attr attr, CFStringRef title,
-            int shortcut_index)
+            int shortcut_index, unsigned int icon_width,
+            unsigned int icon_height, const uint32_t *icon_argb)
 {
     unsigned char title_bytes[512];
     CFIndex title_length;
     size_t prefix_length = 0;
+    const uint32_t *icon_argb_sent = icon_argb;
 
     if (show_shortcut && enable_key_equivalents)
     {
@@ -80,6 +94,23 @@ draw_frame (int screen, Window xwindow_id, X11Rect outer_r, X11Rect inner_r,
        xwindow_id, outer_r.x, outer_r.y, outer_r.width, outer_r.height,
        inner_r.x, inner_r.y, inner_r.width, inner_r.height, class, attr,
        title_length ? (char *)title_bytes : "(none)");
+
+    /* A fully transparent icon is how a client asks for no icon, which is a 0x0 icon on the wire. */
+    if (icon_argb != NULL && icon_is_transparent (icon_argb, (size_t)icon_width * icon_height)) {
+        icon_width = icon_height = 0;
+        icon_argb_sent = NULL;
+    }
+
+    /* The icon call returns False without sending anything when it rejects an argument. */
+    if (icon_argb != NULL && frame_icon_supported &&
+        XAppleWMFrameDrawWithIcon (x_dpy, screen, xwindow_id, class, attr,
+                                   inner_r.x, inner_r.y,
+                                   inner_r.width, inner_r.height,
+                                   outer_r.x, outer_r.y,
+                                   outer_r.width, outer_r.height,
+                                   title_length, title_bytes,
+                                   icon_width, icon_height, icon_argb_sent))
+        return;
 
     XAppleWMFrameDraw (x_dpy, screen, xwindow_id, class, attr,
                        inner_r.x, inner_r.y,

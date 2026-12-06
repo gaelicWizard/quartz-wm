@@ -83,6 +83,7 @@ aslclient aslc;
 
 XAppleWMSendPSNProcPtr _XAppleWMSendPSN;
 XAppleWMAttachTransientProcPtr _XAppleWMAttachTransient;
+BOOL frame_icon_supported = NO;
 
 /* X11 code */
 _X_NORETURN
@@ -250,7 +251,8 @@ static void
 x_init (void)
 {
     int i;
-    int AppleWMMajorVersion, AppleWMMinorVersion, AppleWMPatchVersion;
+    int AppleWMMajorVersion = 0, AppleWMMinorVersion = 0, AppleWMPatchVersion = 0;
+    Bool have_applewm_version;
     x_list *node;
     unsigned applewm_mask;
 
@@ -345,13 +347,17 @@ x_init (void)
 
     x_update_meta_modifier ();
 
-    XAppleWMQueryVersion(x_dpy, &AppleWMMajorVersion, &AppleWMMinorVersion, &AppleWMPatchVersion);
+    have_applewm_version = XAppleWMQueryVersion(x_dpy, &AppleWMMajorVersion, &AppleWMMinorVersion,
+                                                &AppleWMPatchVersion);
 
     /* We do this with dlsym() to help support Codeweavers' wine which may
      * override libAppleWM with an older version of the library
      */
     _XAppleWMSendPSN = dlsym(RTLD_DEFAULT, "XAppleWMSendPSN");
     _XAppleWMAttachTransient = dlsym(RTLD_DEFAULT, "XAppleWMAttachTransient");
+
+    frame_icon_supported = have_applewm_version &&
+        (AppleWMMajorVersion > 1 || (AppleWMMajorVersion == 1 && AppleWMMinorVersion >= 5));
 
     /* Let the server know our Canonical PSN */
     if(_XAppleWMSendPSN)

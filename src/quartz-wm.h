@@ -152,6 +152,9 @@ extern XAppleWMSendPSNProcPtr _XAppleWMSendPSN;
 typedef Bool (* XAppleWMAttachTransientProcPtr)(Display *dpy, Window child, Window parent);
 extern XAppleWMAttachTransientProcPtr _XAppleWMAttachTransient;
 
+/* The server reports AppleWM 1.5 only when it can draw a title bar icon. */
+extern BOOL frame_icon_supported;
+
 struct atoms_struct_t {
     Atom apple_no_order_in;
     Atom atom;

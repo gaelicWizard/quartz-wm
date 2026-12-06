@@ -26,7 +26,7 @@ version_parts = meson.project_version().split('.')
 
 # Checks for pkg-config packages
 quartzwm_deps = [
-    dependency('applewm', version: '>= 1.4'),
+    dependency('applewm', version: '>= 1.5.0'),
     dependency('pixman-1'),
     dependency('x11'),
     dependency('xext'),

@@ -1065,7 +1065,8 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     _drawn_frame_decor = [self get_xp_frame_class] & XP_FRAME_CLASS_DECOR_MASK;
 
     draw_frame (_screen->_id, _frame_id, or, ir, [self get_xp_frame_class],
-                frame_attr, (CFStringRef) [self title], _shortcut_index);
+                frame_attr, (CFStringRef) [self title], _shortcut_index,
+                _icon_width, _icon_height, _icon_argb);
 
     _decorated = YES;
     _pending_decorate = NO;
@@ -1188,6 +1189,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     unsigned int w = 0, h = 0;
     uint32_t *argb;
 
+    if (!frame_icon_supported)
+        return;
+
     argb = x_get_net_wm_icon (_id, QWM_TITLE_ICON_PIXELS, &w, &h);
 
     /* A BadWindow from the read can remove the window. */
@@ -1219,6 +1223,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
 - (void) schedule_icon_update:(NSTimeInterval)delay
 {
+    /* No read when nothing can show the icon. */
+    if (!frame_icon_supported)
+        return;
+
     _icon_net_dirty = YES;
     if (_icon_update_pending)
         return;

@@ -50,6 +50,8 @@ static XID default_cursor;
 // To rebuild this list:
 //
 // $ grep _NET_ *.m | sed -e 's/.*\("_NET_[A-Z_]*"\).*/    \1,/' | sort | uniq
+//
+// Do not add _NET_WM_ICON to this list. -net_wm_init appends it at run time, only when the title bar can show it.
 
 static const char *net_wm_supported[] = {
     "_NET_ACTIVE_WINDOW",
@@ -512,10 +514,13 @@ window_level_less (const void *a, const void *b)
                            type:"WINDOW" length:1 data:&data];
 
         n = sizeof (net_wm_supported) / sizeof (net_wm_supported[0]);
-        supported_atoms = alloca (n * sizeof (long));
+        supported_atoms = alloca ((n + 1) * sizeof (long));
 
         for (i = 0; i < n; i++)
             supported_atoms[i] = XInternAtom (x_dpy, net_wm_supported[i], False);
+
+        if (frame_icon_supported)
+            supported_atoms[n++] = atoms.net_wm_icon;
 
         [self set_root_property:"_NET_SUPPORTED"
                            type:"ATOM" length:n data:supported_atoms];
