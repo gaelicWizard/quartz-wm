@@ -740,6 +740,48 @@ x_show_all (Time timestamp, BOOL minimized)
     }
 }
 
+/* As AppKit does for its own windows: if the user reopens the application and no window is visible, restore the
+ * window that was minimized last. Only windows in the Window menu count, so a dock, desktop or utility window does not
+ * block the restore.
+ */
+void
+x_reopen_application (Time timestamp)
+{
+    x_window *last = nil;
+    x_list *s_node, *w_node;
+
+    for (s_node = screen_list; s_node != NULL; s_node = s_node->next)
+    {
+        x_screen *s = s_node->data;
+
+        for (w_node = s->_window_list; w_node != NULL; w_node = w_node->next)
+        {
+            x_window *w = w_node->data;
+
+            if (w->_removed || w->_collapsed_with_parent || ![w is_in_window_menu])
+                continue;
+
+            if (!w->_minimized)
+                return;
+
+            /* A window in its minimize animation is the one minimized last, and it cannot restore until the animation
+             * ends.
+             */
+            if ([w is_animating])
+                return;
+
+            if (last == nil || w->_minimize_serial > last->_minimize_serial)
+                last = w;
+        }
+    }
+
+    if (last != nil)
+    {
+        XAppleWMSetFrontProcess (x_dpy);
+        [last activate:timestamp];
+    }
+}
+
 /* wm_auto_quit support */
 CFRunLoopTimerRef auto_quit_timer = NULL;
 

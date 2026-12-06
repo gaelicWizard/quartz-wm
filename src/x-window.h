@@ -98,6 +98,9 @@ enum resize_zone {
     unsigned _movable :1;
     unsigned _shadable :1;
 
+    /* Increases with each minimize, so the largest value is the most recently minimized window. */
+    unsigned long _minimize_serial;
+
     NSString *_title;
     int _shortcut_index;		/* 0 for unset */
 
@@ -199,6 +202,8 @@ enum resize_zone {
 - (void) update_net_wm_action_property;
 - (x_list *) window_group;
 - (xp_native_window_id) get_osx_id;
+- (BOOL) is_in_window_menu;
+- (BOOL) is_animating;
 - (void) set_wm_state:(int)state;
 - (void) raise;
 - (BOOL) focus:(Time)timestamp;

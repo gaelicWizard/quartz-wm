@@ -2650,9 +2650,12 @@ resize_zone_region (int z)
 
     if (err == noErr)
     {
+        static unsigned long minimize_serial;
+
         _animating = YES;
         _minimized = YES;
         _minimized_osx_id = wid;
+        _minimize_serial = ++minimize_serial;
     }
     else
     {
@@ -2807,6 +2810,16 @@ resize_zone_region (int z)
         [self do_shade:timestamp];
     else
         [self do_unshade:timestamp];
+}
+
+- (BOOL) is_in_window_menu
+{
+    return _in_window_menu;
+}
+
+- (BOOL) is_animating
+{
+    return _animating;
 }
 
 - (BOOL) is_maximized

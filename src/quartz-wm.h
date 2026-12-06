@@ -138,6 +138,7 @@ extern void x_bring_one_to_front (Time timestamp);
 extern void x_bring_all_to_front (Time timestamp);
 extern void x_hide_all (Time timestamp);
 extern void x_show_all (Time timestamp, BOOL minimized);
+extern void x_reopen_application (Time timestamp);
 extern void x_update_window_in_menu (id w);
 extern void x_add_window_to_menu (id w);
 extern void x_remove_window_from_menu (id w);

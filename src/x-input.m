@@ -758,7 +758,7 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
         "Minimizewindow", "ZoomWindow", "CloseWindow",
         "BringAllToFront", "HideWindow", "HideAll", "ShowAll",
         "Unknown", "Unknown", "WindowMenuItem", "WindowMenuNotify",
-        "NextWindow", "PreviousWindow",
+        "NextWindow", "PreviousWindow", "ReopenApplication",
     };
 
     static const char *activation_kinds[] = {
@@ -827,6 +827,10 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
 
             case AppleWMPreviousWindow:
                 next_window (e->time, TRUE);
+                break;
+
+            case AppleWMReopenApplication:
+                x_reopen_application (e->time);
                 break;
         }
             break;
