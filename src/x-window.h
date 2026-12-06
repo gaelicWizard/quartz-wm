@@ -110,6 +110,7 @@ enum {
     unsigned _decorated :1;
     unsigned _fullscreen :1;
     unsigned _resizable :1;
+    unsigned _user_resizable :1;	/* the client lets the user resize with the mouse */
     unsigned _animating :1;		/* (by the dock) */
     unsigned _shaded :1;
     unsigned _hidden :1;

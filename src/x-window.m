@@ -882,8 +882,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         XSelectInput (x_dpy, _tracking_id, X_TRACKING_WINDOW_EVENTS);
     }
 
-    if (_growbox_id == 0 && !_shaded && _resizable &&
-        XP_FRAME_ATTR_IS_SET (_frame_attr, XP_FRAME_ATTR_GROW_BOX))
+    if (_growbox_id == 0 && !_shaded && _resizable && _user_resizable)
     {
         XSetWindowAttributes attr;
         unsigned long attr_mask = 0;
@@ -910,7 +909,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         XMapRaised (x_dpy, _growbox_id);
         XSelectInput (x_dpy, _growbox_id, X_GROWBOX_WINDOW_EVENTS);
     }
-    else if (_growbox_id != 0 && (_shaded || !_resizable || !XP_FRAME_ATTR_IS_SET (_frame_attr, XP_FRAME_ATTR_GROW_BOX)))
+    else if (_growbox_id != 0 && (_shaded || !_resizable || !_user_resizable))
     {
         XDestroyWindow (x_dpy, _growbox_id);
         _growbox_id = 0;
@@ -1057,6 +1056,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     ir = [self frame_inner_rect:or];
 
     [self update_inner_windows:NO outer:or inner:ir];
+
+    if (_growbox_id != 0) {
+        frame_attr |= XP_FRAME_ATTR_GROW_BOX;
+    }
 
     if ((frame_attr & XP_FRAME_ATTR_CLOSE_BOX) && [self has_modal_descendents]) {
         frame_attr &= ~XP_FRAME_ATTR_CLOSE_BOX;
@@ -1710,7 +1713,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         /* hints[1] = functional hints */
 
         if (!(hints[1] & 3))
-            _frame_attr &= ~XP_FRAME_ATTR_GROW_BOX;
+            _user_resizable = NO;
         if (!(hints[1] & 9))
             _frame_attr &= ~XP_FRAME_ATTR_COLLAPSE;
         if (!(hints[1] & 17))
@@ -1724,7 +1727,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
         if (!(hints[2] & 9)) {
             _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
-            _frame_attr &= ~XP_FRAME_ATTR_GROW_BOX;
+            _user_resizable = NO;
         }
     }
     if (hints[3] != 0)
@@ -1749,7 +1752,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Start with the default set. */
     _always_click_through = NO;
-    _frame_attr  |= (XP_FRAME_ATTR_CLOSE_BOX | XP_FRAME_ATTR_COLLAPSE | XP_FRAME_ATTR_ZOOM | XP_FRAME_ATTR_GROW_BOX);
+    _frame_attr  |= (XP_FRAME_ATTR_CLOSE_BOX | XP_FRAME_ATTR_COLLAPSE | XP_FRAME_ATTR_ZOOM);
     _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_MANAGED;
     _frame_decor = XP_FRAME_CLASS_DECOR_LARGE;
     _in_window_menu = YES;
@@ -1757,6 +1760,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     _modal = NO;
     _movable = YES;
     _resizable = YES;
+    _user_resizable = YES;
     _shadable = YES;
 
     [self update_size_hints]; // Can set !_resizable
@@ -1771,7 +1775,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     }
 
     if(!_resizable) {
-        _frame_attr &= ~(XP_FRAME_ATTR_ZOOM | XP_FRAME_ATTR_GROW_BOX);
+        _frame_attr &= ~XP_FRAME_ATTR_ZOOM;
     }
 
     _frame_title_height = frame_titlebar_height([self get_xp_frame_class]);
@@ -2292,8 +2296,6 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         attr &= ~XP_FRAME_ATTR_CLOSE_BOX;
     if (_tracking_id != 0 && X11RectContainsPoint (_tracking_rect, p))
         attr |= XP_FRAME_ATTR_PRELIGHT;
-    if (_growbox_id != 0 && X11RectContainsPoint (_growbox_rect, p))
-        attr |= XP_FRAME_ATTR_GROW_BOX;
 
     return attr;
 }
