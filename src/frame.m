@@ -135,19 +135,65 @@ frame_tracking_rect (X11Rect outer_r, X11Rect inner_r, xp_frame_class class)
     return X11RectMake (x, y, w, h);
 }
 
-X11Rect
-frame_growbox_rect (X11Rect outer_r, X11Rect inner_r, xp_frame_class class)
+/* Return the title-bar button pixels that a resize zone can cover, in frame coordinates. The zones cut them out of
+ * their shape, so a click there still reaches the button. The region is cached; the caller must not free it.
+ */
+Region
+frame_button_region (xp_frame_class class)
 {
-    short x, y, w, h;
+    static struct {
+        xp_frame_class class;
+        Region region;
+    } cache[16];
+    static int cache_count;
+    X11Rect or, ir, tr;
+    int i, x, y, th, rows, columns;
+    Region region;
 
-    XAppleWMFrameGetRect (x_dpy, class, XP_FRAME_RECT_GROWBOX,
-                          inner_r.x, inner_r.y,
-                          inner_r.width, inner_r.height,
-                          outer_r.x, outer_r.y,
-                          outer_r.width, outer_r.height,
-                          &x, &y, &w, &h);
+    for (i = 0; i < cache_count; i++)
+    {
+        if (cache[i].class == class)
+            return cache[i].region;
+    }
 
-    return X11RectMake (x, y, w, h);
+    th = frame_titlebar_height (class);
+    or = X11RectMake (0, 0, 400, th + 100);
+    ir = X11RectMake (0, th, or.width, or.height - th);
+    tr = frame_tracking_rect (or, ir, class);
+
+    /* The buttons lie in and next to the tracking rect, from the left edge. Hit-test only the pixels that a zone can
+     * cover there. On the narrowest frame, the right arm of the top-right corner starts at
+     * MIN_FRAME_WIDTH - RESIZE_EDGE_WIDTH.
+     */
+    rows = MIN (th, RESIZE_CORNER_SIZE);
+    columns = MAX (tr.x + tr.width + RESIZE_CORNER_SIZE, MIN_FRAME_WIDTH);
+    region = XCreateRegion ();
+
+    for (y = 0; y < rows; y++)
+    {
+        for (x = 0; x < columns; x++)
+        {
+            XRectangle pixel = { x, y, 1, 1 };
+
+            if (y >= RESIZE_TOP_HEIGHT && x >= RESIZE_EDGE_WIDTH && x < MIN_FRAME_WIDTH - RESIZE_EDGE_WIDTH)
+                continue;
+
+            if (frame_hit_test (or, ir, class, X11PointMake (x, y)) & XP_FRAME_ATTRS_ANY_BUTTON)
+                XUnionRectWithRegion (&pixel, region, region);
+        }
+    }
+
+    if (cache_count == (int) (sizeof (cache) / sizeof (cache[0])))
+    {
+        /* Full: drop the newest entry. A caller uses the region before the next call. */
+        XDestroyRegion (cache[--cache_count].region);
+    }
+
+    cache[cache_count].class = class;
+    cache[cache_count].region = region;
+    cache_count++;
+
+    return region;
 }
 
 unsigned int

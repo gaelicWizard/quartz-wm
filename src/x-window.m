@@ -33,6 +33,7 @@
 
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
+#include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <X11/extensions/applewm.h>
 
@@ -255,7 +256,11 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         XDestroyWindow (x_dpy, _frame_id);
         _frame_id = 0;
         _tracking_id = 0;
-        _growbox_id = 0;
+        for (int i = 0; i < RESIZE_ZONE_COUNT; i++) {
+            _resize_zone_id[i] = 0;
+            _resize_zone_rect[i] = X11EmptyRect;
+        }
+        _resize_zone_clipped = 0;
         _osx_id = XP_NULL_NATIVE_WINDOW_ID;
     }
 
@@ -861,9 +866,172 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     return X11RectMake(x, y, w, h);
 }
 
+static const struct {
+    unsigned edges;
+    unsigned int cursor_shape;
+    int gravity;
+} resize_zone_info[RESIZE_ZONE_COUNT] = {
+    [RESIZE_ZONE_TOP]          = { RESIZE_EDGE_TOP, XC_top_side, NorthWestGravity },
+    [RESIZE_ZONE_BOTTOM]       = { RESIZE_EDGE_BOTTOM, XC_bottom_side, SouthWestGravity },
+    [RESIZE_ZONE_LEFT]         = { RESIZE_EDGE_LEFT, XC_left_side, NorthWestGravity },
+    [RESIZE_ZONE_RIGHT]        = { RESIZE_EDGE_RIGHT, XC_right_side, NorthEastGravity },
+    [RESIZE_ZONE_TOP_LEFT]     = { RESIZE_EDGE_TOP | RESIZE_EDGE_LEFT, XC_top_left_corner, NorthWestGravity },
+    [RESIZE_ZONE_TOP_RIGHT]    = { RESIZE_EDGE_TOP | RESIZE_EDGE_RIGHT, XC_top_right_corner, NorthEastGravity },
+    [RESIZE_ZONE_BOTTOM_LEFT]  = { RESIZE_EDGE_BOTTOM | RESIZE_EDGE_LEFT, XC_bottom_left_corner, SouthWestGravity },
+    [RESIZE_ZONE_BOTTOM_RIGHT] = { RESIZE_EDGE_BOTTOM | RESIZE_EDGE_RIGHT, XC_bottom_right_corner, SouthEastGravity },
+};
+
+static XID resize_zone_cursor[RESIZE_ZONE_COUNT];
+
+static void decode_size_hints (XSizeHints *hints, int base[2], int min[2], int max[2], int inc[2]);
+
+/* Return the rect of zone Z in the frame OR. Without corner zones, the edge zones run the full length of the edge. */
+static X11Rect
+resize_zone_geometry (int z, X11Rect or, BOOL corners)
+{
+    const int e = RESIZE_EDGE_WIDTH, t = RESIZE_TOP_HEIGHT, c = RESIZE_CORNER_SIZE;
+    const int w = or.width, h = or.height;
+    const int inset = corners ? c : 0;
+    X11Rect r;
+
+    switch (z)
+    {
+        case RESIZE_ZONE_TOP:          r = X11RectMake (inset, 0, w - 2 * inset, t);     break;
+        case RESIZE_ZONE_BOTTOM:       r = X11RectMake (inset, h - e, w - 2 * inset, e); break;
+        case RESIZE_ZONE_LEFT:         r = X11RectMake (0, inset, e, h - 2 * inset);     break;
+        case RESIZE_ZONE_RIGHT:        r = X11RectMake (w - e, inset, e, h - 2 * inset); break;
+        case RESIZE_ZONE_TOP_LEFT:     r = X11RectMake (0, 0, c, c);             break;
+        case RESIZE_ZONE_TOP_RIGHT:    r = X11RectMake (w - c, 0, c, c);         break;
+        case RESIZE_ZONE_BOTTOM_LEFT:  r = X11RectMake (0, h - c, c, c);         break;
+        default:                       r = X11RectMake (w - c, h - c, c, c);     break;
+    }
+
+    /* X rejects a window with no area. */
+    r.width = MAX (r.width, 1);
+    r.height = MAX (r.height, 1);
+
+    return r;
+}
+
+/* Return the input region of zone Z in its own coordinates. A corner is an L of two strips, so that it takes no clicks
+ * from the client inside the corner. An edge has no shape of its own; the window size bounds it.
+ */
+static Region
+resize_zone_region (int z)
+{
+    const short e = RESIZE_EDGE_WIDTH, t = RESIZE_TOP_HEIGHT, c = RESIZE_CORNER_SIZE;
+    XRectangle r[2];
+    Region region = XCreateRegion ();
+
+    switch (z)
+    {
+        case RESIZE_ZONE_TOP_LEFT:
+            r[0] = (XRectangle) { 0, 0, c, t };
+            r[1] = (XRectangle) { 0, 0, e, c };
+            break;
+        case RESIZE_ZONE_TOP_RIGHT:
+            r[0] = (XRectangle) { 0, 0, c, t };
+            r[1] = (XRectangle) { c - e, 0, e, c };
+            break;
+        case RESIZE_ZONE_BOTTOM_LEFT:
+            r[0] = (XRectangle) { 0, c - e, c, e };
+            r[1] = (XRectangle) { 0, 0, e, c };
+            break;
+        case RESIZE_ZONE_BOTTOM_RIGHT:
+            r[0] = (XRectangle) { 0, c - e, c, e };
+            r[1] = (XRectangle) { c - e, 0, e, c };
+            break;
+        default:
+            r[0] = r[1] = (XRectangle) { 0, 0, RESIZE_MAX_SIZE, RESIZE_MAX_SIZE };
+            break;
+    }
+
+    XUnionRectWithRegion (&r[0], region, region);
+    XUnionRectWithRegion (&r[1], region, region);
+
+    return region;
+}
+
+/* Return the edges that the user can drag. An axis whose min and max size are equal gets no zone. */
+- (unsigned) resizable_edges
+{
+    unsigned edges = RESIZE_EDGE_LEFT | RESIZE_EDGE_RIGHT | RESIZE_EDGE_TOP | RESIZE_EDGE_BOTTOM;
+    int base[2], min[2], max[2], inc[2];
+
+    if (!_resizable || !_user_resizable || _shaded
+        || ([self get_xp_frame_class] & XP_FRAME_CLASS_DECOR_MASK) == XP_FRAME_CLASS_DECOR_NONE)
+        return 0;
+
+    /* A max of 0 means "not set". */
+    decode_size_hints (&_size_hints, base, min, max, inc);
+    if (max[0] > 0 && min[0] >= max[0])
+        edges &= ~(RESIZE_EDGE_LEFT | RESIZE_EDGE_RIGHT);
+    if (max[1] > 0 && min[1] >= max[1])
+        edges &= ~(RESIZE_EDGE_TOP | RESIZE_EDGE_BOTTOM);
+
+    return edges;
+}
+
+/* Set the input shape of zone I at R, in frame coordinates. Cut out the title-bar buttons, so that a click on a
+ * button reaches it.
+ */
+- (void) shape_resize_zone:(int)i rect:(X11Rect)r created:(BOOL)created
+{
+    Region buttons = frame_button_region ([self get_xp_frame_class]);
+    BOOL corner = i >= RESIZE_ZONE_TOP_LEFT;
+    BOOL clipped = XRectInRegion (buttons, r.x, r.y, r.width, r.height) != RectangleOut;
+    BOOL was_clipped = (_resize_zone_clipped & (1u << i)) != 0;
+
+    if (!clipped && !was_clipped && !(corner && created))
+        return;
+
+    if (clipped || corner)
+    {
+        Region shape = resize_zone_region (i);
+
+        if (clipped)
+        {
+            Region cut = XCreateRegion ();
+
+            XUnionRegion (buttons, cut, cut);
+            XOffsetRegion (cut, -r.x, -r.y);
+            XSubtractRegion (shape, cut, shape);
+            XDestroyRegion (cut);
+        }
+
+        XShapeCombineRegion (x_dpy, _resize_zone_id[i], ShapeBounding, 0, 0, shape, ShapeSet);
+        XDestroyRegion (shape);
+    }
+    else
+    {
+        XShapeCombineMask (x_dpy, _resize_zone_id[i], ShapeBounding, 0, 0, None, ShapeSet);
+    }
+
+    if (clipped)
+        _resize_zone_clipped |= 1u << i;
+    else
+        _resize_zone_clipped &= ~(1u << i);
+}
+
+- (unsigned) resize_edges_for_window:(Window)xwindow_id
+{
+    if (xwindow_id == None || _deleted)
+        return 0;
+
+    for (int i = 0; i < RESIZE_ZONE_COUNT; i++)
+    {
+        if (_resize_zone_id[i] != 0 && _resize_zone_id[i] == xwindow_id)
+            return resize_zone_info[i].edges;
+    }
+
+    return 0;
+}
 
 - (void) update_inner_windows:(BOOL)reposition outer:(X11Rect)or inner:(X11Rect)ir
 {
+    unsigned edges;
+    BOOL corners, had_corners, relayout, corners_changed = NO;
+
     if (_frame_title_height > 0 && _tracking_id == 0)
     {
         XSetWindowAttributes attr;
@@ -882,52 +1050,65 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         XSelectInput (x_dpy, _tracking_id, X_TRACKING_WINDOW_EVENTS);
     }
 
-    if (_growbox_id == 0 && !_shaded && _resizable && _user_resizable)
+    edges = [self resizable_edges];
+    /* A corner needs one edge on each axis. */
+    corners = (edges & (RESIZE_EDGE_LEFT | RESIZE_EDGE_RIGHT)) && (edges & (RESIZE_EDGE_TOP | RESIZE_EDGE_BOTTOM));
+    had_corners = _resize_zone_id[RESIZE_ZONE_TOP_LEFT] != 0;
+    /* The edge zones change length when the corner zones come or go. */
+    relayout = reposition || corners != had_corners;
+
+    for (int i = 0; i < RESIZE_ZONE_COUNT; i++)
     {
-        XSetWindowAttributes attr;
-        unsigned long attr_mask = 0;
+        BOOL want = (edges & resize_zone_info[i].edges) == resize_zone_info[i].edges;
+        X11Rect r;
 
-        TRACE ();
+        if (!want)
+        {
+            if (_resize_zone_id[i] != 0)
+            {
+                XDestroyWindow (x_dpy, _resize_zone_id[i]);
+                _resize_zone_id[i] = 0;
+                _resize_zone_rect[i] = X11EmptyRect;
+                _resize_zone_clipped &= ~(1u << i);
+                corners_changed |= i >= RESIZE_ZONE_TOP_LEFT;
+            }
+            continue;
+        }
 
-        attr.override_redirect = True;
-        attr.win_gravity = SouthEastGravity;
-        attr.colormap = _xattr.colormap;
-        attr.border_pixel = 0;
+        r = resize_zone_geometry (i, or, corners);
 
-        attr_mask |= (CWOverrideRedirect | CWColormap
-                      | CWBorderPixel | CWWinGravity);
+        if (_resize_zone_id[i] == 0)
+        {
+            XSetWindowAttributes attr;
 
-        _growbox_rect = frame_growbox_rect (or, ir, [self get_xp_frame_class]);
-        _growbox_id = XCreateWindow (x_dpy, _frame_id,
-                                     _growbox_rect.x,
-                                     _growbox_rect.y,
-                                     _growbox_rect.width,
-                                     _growbox_rect.height,
-                                     0, _xattr.depth,
-                                     InputOutput, _xattr.visual,
-                                     attr_mask, &attr);
-        XMapRaised (x_dpy, _growbox_id);
-        XSelectInput (x_dpy, _growbox_id, X_GROWBOX_WINDOW_EVENTS);
+            if (resize_zone_cursor[i] == 0)
+                resize_zone_cursor[i] = XCreateFontCursor (x_dpy, resize_zone_info[i].cursor_shape);
+
+            /* The frame redirects the map of its children. */
+            attr.override_redirect = True;
+            attr.win_gravity = resize_zone_info[i].gravity;
+            attr.cursor = resize_zone_cursor[i];
+            _resize_zone_id[i] = XCreateWindow (x_dpy, _frame_id, r.x, r.y, r.width, r.height,
+                                                0, 0, InputOnly, CopyFromParent,
+                                                CWOverrideRedirect | CWWinGravity | CWCursor, &attr);
+            _resize_zone_rect[i] = r;
+            [self shape_resize_zone:i rect:r created:YES];
+            XSelectInput (x_dpy, _resize_zone_id[i], X_RESIZE_ZONE_EVENTS);
+            /* Above the client and the tracking window. */
+            XMapRaised (x_dpy, _resize_zone_id[i]);
+            corners_changed |= i >= RESIZE_ZONE_TOP_LEFT;
+        }
+        else if (relayout && !X11RectEqualToRect (r, _resize_zone_rect[i]))
+        {
+            XMoveResizeWindow (x_dpy, _resize_zone_id[i], r.x, r.y, r.width, r.height);
+            _resize_zone_rect[i] = r;
+            [self shape_resize_zone:i rect:r created:NO];
+        }
     }
-    else if (_growbox_id != 0 && (_shaded || !_resizable || !_user_resizable))
-    {
-        XDestroyWindow (x_dpy, _growbox_id);
-        _growbox_id = 0;
-    }
-    else if (_growbox_id != 0 && reposition)
-    {
-#ifdef MORE_ROUNDTRIPS
-        _growbox_rect = frame_growbox_rect (or, ir, [self get_xp_frame_class]);
-#else
-        _growbox_rect.x = or.width - _growbox_rect.width;
-        _growbox_rect.y = or.height - _growbox_rect.height;
-#endif
-        XMoveResizeWindow (x_dpy, _growbox_id,
-                           _growbox_rect.x,
-                           _growbox_rect.y,
-                           _growbox_rect.width,
-                           _growbox_rect.height);
-    }
+
+    /* The frame shape of a shaped client holds the corner zones. update_shape rebuilds it after it calls us. */
+    if (corners_changed && _shaped && !reposition)
+        [self update_shape:or];
 }
 
 - (void) update_shaped
@@ -946,8 +1127,6 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 - (void) update_shape:(X11Rect)or
 {
     X11Rect ir;
-    XRectangle r[2];
-    int nr;
 
     TRACE ();
 
@@ -957,28 +1136,32 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     if (_shaped)
     {
-        r[0].x = 0;
-        r[0].y = 0;
-        r[0].width = or.width;
-        r[0].height = ((_shaped || _shaded)
-                       ? _frame_title_height : or.height);
-        nr = 1;
+        XRectangle title;
 
-        if (_growbox_id != 0)
-        {
-            r[1].x = _growbox_rect.x;
-            r[1].y = _growbox_rect.y;
-            r[1].width = _growbox_rect.width;
-            r[1].height = _growbox_rect.height;
-            nr = 2;
-        }
+        title.x = 0;
+        title.y = 0;
+        title.width = or.width;
+        title.height = _frame_title_height;
 
         XShapeCombineRectangles (x_dpy, _frame_id, ShapeBounding,
-                                 0, 0, r, nr, ShapeSet, Unsorted);
+                                 0, 0, &title, 1, ShapeSet, Unsorted);
 
         XShapeCombineShape (x_dpy, _frame_id, ShapeBounding,
                             ir.x, ir.y, _id,
                             ShapeBounding, ShapeUnion);
+
+        /* The frame shape clips its children. Keep the corner zones in it, so that a shaped client can still be
+         * resized from its corners.
+         */
+        for (int i = RESIZE_ZONE_TOP_LEFT; i < RESIZE_ZONE_COUNT; i++)
+        {
+            if (_resize_zone_id[i] != 0)
+            {
+                XShapeCombineShape (x_dpy, _frame_id, ShapeBounding,
+                                    _resize_zone_rect[i].x, _resize_zone_rect[i].y, _resize_zone_id[i],
+                                    ShapeBounding, ShapeUnion);
+            }
+        }
 
         _set_shape = YES;
     }
@@ -1056,10 +1239,6 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     ir = [self frame_inner_rect:or];
 
     [self update_inner_windows:NO outer:or inner:ir];
-
-    if (_growbox_id != 0) {
-        frame_attr |= XP_FRAME_ATTR_GROW_BOX;
-    }
 
     if ((frame_attr & XP_FRAME_ATTR_CLOSE_BOX) && [self has_modal_descendents]) {
         frame_attr &= ~XP_FRAME_ATTR_CLOSE_BOX;
@@ -2859,7 +3038,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     DB("w2: %d base: %d min: %d max: %d inc: %d", r.width, base[0], min[0], max[0], inc[0]);
     DB("h2: %d base: %d min: %d max: %d inc: %d", r.height, base[1], min[1], max[1], inc[1]);
 
-    r.width = MAX (72, r.width);
+    r.width = MAX (MIN_FRAME_WIDTH, r.width);
     r.height = MAX (16, r.height);
 
     return X11RectSize(r);

@@ -714,7 +714,7 @@ window_level_less (const void *a, const void *b)
 
         if (!w->_deleted && (w->_frame_id == xwindow_id
                              || w->_tracking_id == xwindow_id
-                             || w->_growbox_id == xwindow_id))
+                             || [w resize_edges_for_window:xwindow_id] != 0))
         {
             return w;
         }

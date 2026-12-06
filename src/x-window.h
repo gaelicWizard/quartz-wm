@@ -39,6 +39,13 @@ enum {
     RESIZE_EDGE_BOTTOM = 1 << 3,
 };
 
+/* The InputOnly children of a frame that start a resize. */
+enum resize_zone {
+    RESIZE_ZONE_TOP, RESIZE_ZONE_BOTTOM, RESIZE_ZONE_LEFT, RESIZE_ZONE_RIGHT,
+    RESIZE_ZONE_TOP_LEFT, RESIZE_ZONE_TOP_RIGHT, RESIZE_ZONE_BOTTOM_LEFT, RESIZE_ZONE_BOTTOM_RIGHT,
+    RESIZE_ZONE_COUNT
+};
+
 @interface x_window : NSObject
 {
 @public
@@ -51,8 +58,10 @@ enum {
     Window _tracking_id;
     X11Rect _tracking_rect;
 
-    Window _growbox_id;
-    X11Rect _growbox_rect;
+    /* Index with enum resize_zone. An id of 0 means that the zone does not exist. */
+    Window _resize_zone_id[RESIZE_ZONE_COUNT];
+    X11Rect _resize_zone_rect[RESIZE_ZONE_COUNT];	/* the last geometry sent to the server */
+    unsigned _resize_zone_clipped;			/* zones with a shape cut around the title-bar buttons */
 
     x_screen *_screen;
 
@@ -201,6 +210,7 @@ enum {
 - (void) x_focus_in;
 - (void) x_focus_out;
 - (unsigned) hit_test_frame:(X11Point)point;
+- (unsigned) resize_edges_for_window:(Window)xwindow_id;
 - (void) do_close:(Time)timestamp;
 - (void) do_collapse;
 - (void) do_uncollapse;

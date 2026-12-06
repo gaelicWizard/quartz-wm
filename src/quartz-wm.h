@@ -87,7 +87,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #define X_TRACKING_WINDOW_EVENTS			\
 (EnterWindowMask | LeaveWindowMask)
 
-#define X_GROWBOX_WINDOW_EVENTS				\
+#define X_RESIZE_ZONE_EVENTS				\
 (ButtonPressMask | ButtonReleaseMask		\
 | ButtonMotionMask | PointerMotionHintMask)
 
@@ -95,6 +95,16 @@ extern void qwm_log_init(const char *prefs_domain);
 
 /* The largest X window position, and the bound for a size that comes from a client hint. */
 #define RESIZE_MAX_SIZE 32767
+
+/* Resize zones. The frame has no border, so the left, right, and bottom zones lie over the client and must be thin.
+ * The top zone lies over the top of the title bar.
+ */
+#define RESIZE_EDGE_WIDTH   6   /* left, right, bottom */
+#define RESIZE_TOP_HEIGHT   3   /* top */
+#define RESIZE_CORNER_SIZE 24   /* arm length of each L-shaped corner */
+
+/* The narrowest frame that validate_window_size allows. */
+#define MIN_FRAME_WIDTH 72
 
 #define PREFS_FFM "wm_ffm"
 #define PREFS_CLICK_THROUGH "wm_click_through"

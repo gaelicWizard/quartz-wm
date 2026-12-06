@@ -205,17 +205,12 @@ x_event_button (XButtonEvent *e)
             XUngrabPointer (x_dpy, e->time);
         }
     }
-    else if (e->button <= 3
-             && (e->window == w->_frame_id || e->window == w->_growbox_id))
+    else if ((e->window == w->_frame_id && e->button <= 3)
+             || (e->button == Button1 && [w resize_edges_for_window:e->window] != 0))
     {
         unsigned int old_attrs = w->_frame_attr;
         X11Point p = X11PointMake (e->x, e->y);
-
-        if (e->window == w->_growbox_id)
-        {
-            p.x += w->_growbox_rect.x;
-            p.y += w->_growbox_rect.y;
-        }
+        BOOL zone = e->window != w->_frame_id;
 
         if (e->type == ButtonPress)
         {
@@ -231,11 +226,16 @@ x_event_button (XButtonEvent *e)
                 else
                     pointer_state.click_count = 1;
 
+                /* A resize zone never shades or minimizes the window, and never starts a double click. */
+                if (zone)
+                    pointer_state.click_count = 0;
+
                 pointer_state.down_location.x = e->x_root;
                 pointer_state.down_location.y = e->y_root;
                 pointer_state.down_id = e->window;
                 pointer_state.down_time = e->time;
-                pointer_state.down_attrs = [w hit_test_frame:p];
+                /* A zone has no title-bar button under it: its shape leaves them out. */
+                pointer_state.down_attrs = zone ? 0 : [w hit_test_frame:p];
 
                 if ((pointer_state.down_attrs
                      & (w->_frame_attr & XP_FRAME_ATTRS_ANY_BUTTON)) != 0)
@@ -400,16 +400,19 @@ x_event_motion_notify (XMotionEvent *e)
                 if ((e->state & BUTTON_MASK) != 0
                     && point_distance (pointer_state.down_location, p) >= DRAG_THRESHOLD)
                 {
-                    if (e->window == w->_growbox_id)
+                    unsigned int edges = [w resize_edges_for_window:e->window];
+
+                    if (edges != 0)
                     {
                         pointer_state.resize_start = [w intended_frame];
-                        pointer_state.resize_edges = RESIZE_EDGE_RIGHT | RESIZE_EDGE_BOTTOM;
+                        pointer_state.resize_edges = edges;
                         pointer_state.drag_id = w->_id;
                         pointer_state.resizing = YES;
                         goto do_resize;
                     }
-                    else if (e->window == w->_frame_id
-                             && w->_movable && e->subwindow == None)
+                    /* A title-bar press next to a top zone can pass over the zone before it starts the move. */
+                    else if (e->window == w->_frame_id && w->_movable
+                             && (e->subwindow == None || [w resize_edges_for_window:e->subwindow] != 0))
                     {
                         pointer_state.offset.x = w->_current_frame.x - pointer_state.down_location.x;
                         pointer_state.offset.y = w->_current_frame.y - pointer_state.down_location.y;
