@@ -145,7 +145,8 @@ x_event_button (XButtonEvent *e)
 {
     x_window *w = x_get_window (e->window);
 
-    if (w == nil)
+    /* Any client can send a button event to a window. Act only on events from the server. */
+    if (w == nil || e->send_event)
         return;
 
     if (e->window == w->_id)
@@ -289,7 +290,7 @@ x_event_motion_notify (XMotionEvent *e)
 {
     x_window *w = x_get_window (e->window);
 
-    if (w == nil)
+    if (w == nil || e->send_event)
         return;
 
 #if 0
