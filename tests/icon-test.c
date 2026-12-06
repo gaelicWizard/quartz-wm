@@ -159,10 +159,109 @@ test_select (void)
     }
 }
 
+static void
+test_pixels (void)
+{
+    uint32_t out[4];
+
+    /* Depth 1: bit 1 is black, bit 0 is white. */
+    {
+        static const unsigned long px[] = { 1, 0, 0, 1 };
+        static const unsigned char m[] = { 1, 1, 0, 1 };
+        struct qwm_pixel_format f = { .depth = 1 };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 2, 2, &f, out) == 1);
+        CHECK(out[0] == 0xff000000u && out[1] == 0xffffffffu &&
+              out[2] == 0xffffffffu && out[3] == 0xff000000u);
+
+        /* A mask bit of 0 makes that pixel transparent. */
+        CHECK(qwm_pixels_to_argb(px, m, 2, 2, &f, out) == 1);
+        CHECK(out[0] == 0xff000000u && (out[2] >> 24) == 0 && out[3] == 0xff000000u);
+    }
+
+    /* TrueColor depth 24. */
+    {
+        static const unsigned long px[] = { 0x123456 };
+        struct qwm_pixel_format f = { .depth = 24, .red_mask = 0xff0000,
+                                      .green_mask = 0xff00, .blue_mask = 0xff };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 1);
+        CHECK(out[0] == 0xff123456u);
+    }
+
+    /* Bits outside all three masks are ignored. */
+    {
+        static const unsigned long px[] = { 0xff123456UL };
+        struct qwm_pixel_format f = { .depth = 32, .red_mask = 0xff0000,
+                                      .green_mask = 0xff00, .blue_mask = 0xff };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 1);
+        CHECK(out[0] == 0xff123456u);
+    }
+
+    /* TrueColor depth 30 with 10-bit channels: 1023 gives 255, 512 gives 128, 0 gives 0. */
+    {
+        static const unsigned long px[] = { (1023UL << 20) | (512UL << 10) | 0 };
+        struct qwm_pixel_format f = { .depth = 30, .red_mask = 0x3ff00000,
+                                      .green_mask = 0xffc00, .blue_mask = 0x3ff };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 1);
+        CHECK(out[0] == 0xffff8000u);
+    }
+
+    /* TrueColor depth 16 (5-6-5). */
+    {
+        static const unsigned long px[] = { 0xffff, 0x0000, 0xf800, 0x07e0 };
+        struct qwm_pixel_format f = { .depth = 16, .red_mask = 0xf800,
+                                      .green_mask = 0x7e0, .blue_mask = 0x1f };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 4, 1, &f, out) == 1);
+        CHECK(out[0] == 0xffffffffu && out[1] == 0xff000000u &&
+              out[2] == 0xffff0000u && out[3] == 0xff00ff00u);
+    }
+
+    /* A non-contiguous mask, a mask past the depth, and a zero mask are rejected. */
+    {
+        static const unsigned long px[] = { 0 };
+        struct qwm_pixel_format f = { .depth = 16, .red_mask = 0xf0f0,
+                                      .green_mask = 0x0f00, .blue_mask = 0x000f };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 0);
+        f = (struct qwm_pixel_format){ .depth = 16, .red_mask = 0x1f0000,
+                                       .green_mask = 0x7e0, .blue_mask = 0x1f };
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 0);
+        f = (struct qwm_pixel_format){ .depth = 24, .red_mask = 0,
+                                       .green_mask = 0xff00, .blue_mask = 0xff };
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 0);
+        /* Wider than 16 bits. */
+        f = (struct qwm_pixel_format){ .depth = 32, .red_mask = 0xfffff000UL,
+                                       .green_mask = 0xf00, .blue_mask = 0xff };
+        CHECK(qwm_pixels_to_argb(px, NULL, 1, 1, &f, out) == 0);
+    }
+
+    /* Indexed depth 8, and a pixel value at palette_size. */
+    {
+        static const uint32_t pal[] = { 0x000000, 0xff0000, 0x00ff00 };
+        static const unsigned long px[] = { 2, 1 };
+        static const unsigned long bad[] = { 3 };
+        static const unsigned long high[] = { 0x102 };
+        struct qwm_pixel_format f = { .depth = 8, .palette = pal, .palette_size = 3 };
+
+        CHECK(qwm_pixels_to_argb(px, NULL, 2, 1, &f, out) == 1);
+        CHECK(out[0] == 0xff00ff00u && out[1] == 0xffff0000u);
+        CHECK(qwm_pixels_to_argb(bad, NULL, 1, 1, &f, out) == 0);
+
+        /* Bits above the depth are ignored. */
+        CHECK(qwm_pixels_to_argb(high, NULL, 1, 1, &f, out) == 1);
+        CHECK(out[0] == 0xff00ff00u);
+    }
+}
+
 int
 main (void)
 {
     test_select();
+    test_pixels();
 
     if (failures != 0) {
         fprintf(stderr, "%d failure(s)\n", failures);

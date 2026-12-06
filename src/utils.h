@@ -48,8 +48,26 @@ extern NSString *x_get_string_property (Window xwindow_id, Atom atom);
 extern uint32_t *qwm_icon_scale (const uint32_t *argb, unsigned int w, unsigned int h,
                                  unsigned int max_size, unsigned int *out_w, unsigned int *out_h);
 
-/* Return qwm_icon_scale() of the best _NET_WM_ICON image, or NULL. */
+/* Return the best _NET_WM_ICON image, scaled by qwm_icon_scale(), or NULL. */
 extern uint32_t *x_get_net_wm_icon (Window xwindow_id, unsigned int max_size,
                                     unsigned int *width, unsigned int *height);
+
+/* Largest WM_HINTS icon pixmap read, in each dimension. */
+#define QWM_ICON_PIXMAP_MAX_SIZE 256
+
+/* A visual that a WM_HINTS icon pixmap can use. */
+struct qwm_icon_visual {
+    Visual *visual;
+    int depth;
+    Colormap colormap;
+};
+
+/* Return a WM_HINTS icon pixmap and optional mask, scaled by qwm_icon_scale(),
+ * or NULL. A pixmap of depth 1 is a bitmap; any other depth must match one of
+ * VISUALS. X errors from a stale pixmap are trapped.
+ */
+extern uint32_t *x_get_wm_hints_icon (Pixmap pixmap, Pixmap mask,
+                                      const struct qwm_icon_visual *visuals, int n_visuals,
+                                      unsigned int max_size, unsigned int *width, unsigned int *height);
 
 #endif /* UTILS_H */

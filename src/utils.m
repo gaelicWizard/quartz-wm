@@ -215,3 +215,169 @@ x_get_net_wm_icon (Window xwindow_id, unsigned int max_size,
     free (packed);
     return ret;
 }
+
+static int icon_trap_error;
+
+static int
+icon_trap_handler (Display *dpy, XErrorEvent *e)
+{
+    (void)dpy;
+    icon_trap_error = e->error_code;
+    return 0;
+}
+
+/* Fill FMT for a pixmap of DEPTH. PALETTE has room for 256 entries. */
+static Bool
+icon_pixel_format (unsigned int depth, const struct qwm_icon_visual *v,
+                   struct qwm_pixel_format *fmt, uint32_t *palette)
+{
+    memset (fmt, 0, sizeof (*fmt));
+    fmt->depth = depth;
+
+    if (depth == 1)
+        return True;
+
+    switch (v->visual->class) {
+    case TrueColor:
+        fmt->red_mask = v->visual->red_mask;
+        fmt->green_mask = v->visual->green_mask;
+        fmt->blue_mask = v->visual->blue_mask;
+        return True;
+
+    case PseudoColor:
+    case StaticColor:
+    case GrayScale:
+    case StaticGray:
+        if (depth <= 8) {
+            XColor colors[256];
+            unsigned long i, n = 1UL << depth;
+
+            memset (colors, 0, sizeof (colors));
+            for (i = 0; i < n; i++)
+                colors[i].pixel = i;
+            XQueryColors (x_dpy, v->colormap, colors, (int)n);
+            for (i = 0; i < n; i++)
+                palette[i] = ((uint32_t)(colors[i].red >> 8) << 16) |
+                             ((uint32_t)(colors[i].green >> 8) << 8) |
+                             (uint32_t)(colors[i].blue >> 8);
+            fmt->palette = palette;
+            fmt->palette_size = n;
+            return True;
+        }
+        return False;
+
+    default:
+        return False;
+    }
+}
+
+uint32_t *
+x_get_wm_hints_icon (Pixmap pixmap, Pixmap mask,
+                     const struct qwm_icon_visual *visuals, int n_visuals,
+                     unsigned int max_size, unsigned int *width, unsigned int *height)
+{
+    XErrorHandler old_handler;
+    Window root;
+    XWindowAttributes wa;
+    int x, y, i;
+    unsigned int w, h, bw, depth, mw, mh, mdepth, px, py;
+    const struct qwm_icon_visual *v = NULL;
+    struct qwm_pixel_format fmt;
+    uint32_t palette[256];
+    XImage *image = NULL, *mask_image = NULL;
+    unsigned long *pixels = NULL;
+    unsigned char *mask_bits = NULL;
+    uint32_t *argb = NULL, *ret = NULL;
+    Bool use_mask = False;
+
+    /* Earlier errors go to the normal handler. Errors from here on are trapped,
+     * so a stale or recycled id never reaches the handler that removes a
+     * managed window on BadDrawable.
+     */
+    XSync (x_dpy, False);
+    icon_trap_error = 0;
+    old_handler = XSetErrorHandler (icon_trap_handler);
+
+    /* Check the size and depth before any pixel transfer. */
+    if (!XGetGeometry (x_dpy, pixmap, &root, &x, &y, &w, &h, &bw, &depth))
+        goto out;
+    if (w == 0 || h == 0 || w > QWM_ICON_PIXMAP_MAX_SIZE || h > QWM_ICON_PIXMAP_MAX_SIZE)
+        goto out;
+
+    /* Accept only a pixmap, so that a client cannot show the pixels of another window. */
+    if (XGetWindowAttributes (x_dpy, pixmap, &wa))
+        goto out;
+    icon_trap_error = 0;
+
+    if (depth != 1) {
+        for (i = 0; i < n_visuals; i++) {
+            if (visuals[i].visual != NULL && (unsigned int)visuals[i].depth == depth) {
+                v = &visuals[i];
+                break;
+            }
+        }
+        if (v == NULL)
+            goto out;
+    }
+
+    /* A mask that is stale or does not match is ignored, and the icon is opaque. */
+    if (mask != None) {
+        if (!XGetGeometry (x_dpy, mask, &root, &x, &y, &mw, &mh, &bw, &mdepth))
+            icon_trap_error = 0;
+        else if (mdepth == 1 && mw == w && mh == h) {
+            use_mask = !XGetWindowAttributes (x_dpy, mask, &wa);
+            icon_trap_error = 0;
+        }
+    }
+
+    image = XGetImage (x_dpy, pixmap, 0, 0, w, h, AllPlanes, ZPixmap);
+    if (image == NULL)
+        goto out;
+    if (use_mask) {
+        mask_image = XGetImage (x_dpy, mask, 0, 0, w, h, 1, ZPixmap);
+        if (mask_image == NULL) {
+            use_mask = False;
+            icon_trap_error = 0;
+        }
+    }
+
+    if (!icon_pixel_format (depth, v, &fmt, palette))
+        goto out;
+
+    pixels = malloc ((size_t)w * h * sizeof (*pixels));
+    argb = malloc ((size_t)w * h * sizeof (*argb));
+    if (use_mask)
+        mask_bits = malloc ((size_t)w * h);
+    if (pixels == NULL || argb == NULL || (use_mask && mask_bits == NULL))
+        goto out;
+
+    for (py = 0; py < h; py++) {
+        for (px = 0; px < w; px++) {
+            pixels[py * w + px] = XGetPixel (image, (int)px, (int)py);
+            if (use_mask)
+                mask_bits[py * w + px] = XGetPixel (mask_image, (int)px, (int)py) != 0;
+        }
+    }
+
+    if (icon_trap_error == 0 && qwm_pixels_to_argb (pixels, mask_bits, w, h, &fmt, argb))
+        ret = qwm_icon_scale (argb, w, h, max_size, width, height);
+
+out:
+    XSync (x_dpy, False);
+    XSetErrorHandler (old_handler);
+
+    if (icon_trap_error != 0 && ret != NULL) {
+        free (ret);
+        ret = NULL;
+    }
+
+    free (pixels);
+    free (mask_bits);
+    free (argb);
+    if (image != NULL)
+        XDestroyImage (image);
+    if (mask_image != NULL)
+        XDestroyImage (mask_image);
+
+    return ret;
+}

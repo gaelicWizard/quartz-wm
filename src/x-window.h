@@ -89,6 +89,13 @@
     unsigned short _icon_width, _icon_height;
     unsigned _icon_update_pending :1;
     unsigned _icon_net_dirty :1;
+    unsigned _icon_hints_dirty :1;
+
+    /* Source of the icon. The ids are the WM_HINTS pixmap and mask last read,
+     * or None.
+     */
+    unsigned _icon_from_net_wm :1;
+    Pixmap _icon_pixmap_id, _icon_mask_id;
 
 @private
     unsigned _set_shape :1;

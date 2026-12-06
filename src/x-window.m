@@ -47,6 +47,8 @@
 - (void) update_wm_hints;
 - (void) update_icon;
 - (void) schedule_icon_update:(NSTimeInterval)delay;
+- (void) schedule_wm_hints_icon_update;
+- (void) update_wm_hints_icon;
 - (void) update_size_hints;
 - (void) update_frame;
 - (void) update_net_wm_type_hints;
@@ -1184,16 +1186,38 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     _wm_hints = XGetWMHints (x_dpy, _id);
 }
 
-- (void) update_icon
+/* WM_HINTS icon pixmap and mask ids, or None when the hint is not set. */
+- (void) get_wm_hints_icon_pixmap:(Pixmap *)pixmap mask:(Pixmap *)mask
 {
-    unsigned int w = 0, h = 0;
-    uint32_t *argb;
+    *pixmap = None;
+    *mask = None;
 
-    if (!frame_icon_supported)
+    if (_wm_hints == NULL)
         return;
+    if (_wm_hints->flags & IconPixmapHint)
+        *pixmap = _wm_hints->icon_pixmap;
+    if (*pixmap != None && (_wm_hints->flags & IconMaskHint))
+        *mask = _wm_hints->icon_mask;
+}
 
-    argb = x_get_net_wm_icon (_id, QWM_TITLE_ICON_PIXELS, &w, &h);
+- (uint32_t *) read_wm_hints_icon_width:(unsigned int *)w height:(unsigned int *)h
+{
+    struct qwm_icon_visual visuals[2];
 
+    [self get_wm_hints_icon_pixmap:&_icon_pixmap_id mask:&_icon_mask_id];
+    if (_icon_pixmap_id == None)
+        return NULL;
+
+    /* A pixmap of the root depth also works on a window with another visual. */
+    visuals[0] = (struct qwm_icon_visual){ _xattr.visual, _xattr.depth, _xattr.colormap };
+    visuals[1] = (struct qwm_icon_visual){ _screen->_visual, _screen->_depth, _screen->_colormap };
+
+    return x_get_wm_hints_icon (_icon_pixmap_id, _icon_mask_id, visuals, 2,
+                                QWM_TITLE_ICON_PIXELS, w, h);
+}
+
+- (void) set_icon:(uint32_t *)argb width:(unsigned int)w height:(unsigned int)h
+{
     /* A BadWindow from the read can remove the window. */
     if (_removed) {
         free (argb);
@@ -1221,6 +1245,15 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
  */
 #define QWM_ICON_UPDATE_DELAY 0.1
 
+- (void) schedule_icon_work:(NSTimeInterval)delay
+{
+    if (_icon_update_pending)
+        return;
+
+    _icon_update_pending = YES;
+    [self performSelector:@selector(run_icon_update) withObject:nil afterDelay:delay];
+}
+
 - (void) schedule_icon_update:(NSTimeInterval)delay
 {
     /* No read when nothing can show the icon. */
@@ -1228,11 +1261,16 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         return;
 
     _icon_net_dirty = YES;
-    if (_icon_update_pending)
+    [self schedule_icon_work:delay];
+}
+
+- (void) schedule_wm_hints_icon_update
+{
+    if (!frame_icon_supported)
         return;
 
-    _icon_update_pending = YES;
-    [self performSelector:@selector(run_icon_update) withObject:nil afterDelay:delay];
+    _icon_hints_dirty = YES;
+    [self schedule_icon_work:QWM_ICON_UPDATE_DELAY];
 }
 
 - (void) run_icon_update
@@ -1243,11 +1281,53 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     if (_icon_net_dirty) {
         _icon_net_dirty = NO;
+        _icon_hints_dirty = NO;
         [self update_icon];
+    } else if (_icon_hints_dirty) {
+        _icon_hints_dirty = NO;
+        [self update_wm_hints_icon];
     }
 
     /* Flush the draw, and handle events that the reads queued, as the socket source does not see them. */
     x_input_run ();
+}
+
+/* Prefer _NET_WM_ICON. Use the WM_HINTS icon pixmap only when it is absent or invalid. */
+- (void) update_icon
+{
+    unsigned int w = 0, h = 0;
+    uint32_t *argb;
+
+    if (!frame_icon_supported)
+        return;
+
+    argb = x_get_net_wm_icon (_id, QWM_TITLE_ICON_PIXELS, &w, &h);
+    _icon_from_net_wm = argb != NULL;
+    if (argb == NULL && !_removed)
+        argb = [self read_wm_hints_icon_width:&w height:&h];
+
+    [self set_icon:argb width:w height:h];
+}
+
+/* ICCCM gives no signal when a client draws into the same pixmap, so re-read
+ * only when the ids change. Otherwise each WM_HINTS change, such as an urgency
+ * toggle, would read the whole pixmap again. A failed read is also not retried.
+ */
+- (void) update_wm_hints_icon
+{
+    Pixmap pixmap, mask;
+    unsigned int w = 0, h = 0;
+    uint32_t *argb;
+
+    if (_icon_from_net_wm)
+        return;
+
+    [self get_wm_hints_icon_pixmap:&pixmap mask:&mask];
+    if (pixmap == _icon_pixmap_id && mask == _icon_mask_id)
+        return;
+
+    argb = [self read_wm_hints_icon_width:&w height:&h];
+    [self set_icon:argb width:w height:h];
 }
 
 - (void) update_size_hints
@@ -1818,6 +1898,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     } else if(atom == atoms.wm_hints) {
         [self update_wm_hints];
         [self update_group];
+        [self schedule_wm_hints_icon_update];
     } else if (atom == atoms.net_wm_icon) {
         [self schedule_icon_update:QWM_ICON_UPDATE_DELAY];
     } else if(atom == atoms.wm_normal_hints) {

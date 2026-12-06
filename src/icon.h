@@ -41,4 +41,23 @@ extern int qwm_net_wm_icon_select (const unsigned long *items, unsigned long nit
                                    unsigned int target, unsigned long *offset,
                                    unsigned int *width, unsigned int *height);
 
+/* How to read pixel values from a WM_HINTS icon pixmap. Depth 1 is a bitmap.
+ * Otherwise PALETTE (0xFFRRGGBB per pixel value) is set for an indexed visual,
+ * or the masks are set for a TrueColor visual.
+ */
+struct qwm_pixel_format {
+    unsigned int depth;
+    unsigned long red_mask, green_mask, blue_mask;
+    const uint32_t *palette;
+    unsigned long palette_size;
+};
+
+/* Convert W * H pixel values to ARGB, not premultiplied. MASK, when not NULL,
+ * holds W * H bytes, and 0 makes that pixel transparent. Return 0 for a format
+ * or a pixel value that cannot be converted.
+ */
+extern int qwm_pixels_to_argb (const unsigned long *pixels, const unsigned char *mask,
+                               unsigned int w, unsigned int h,
+                               const struct qwm_pixel_format *fmt, uint32_t *argb);
+
 #endif /* QWM_ICON_H */
