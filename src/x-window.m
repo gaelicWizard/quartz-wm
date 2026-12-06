@@ -75,7 +75,6 @@
                       from_user:(BOOL)uflag constrain:(BOOL)cflag;
 - (X11Rect) frame_inner_rect:(X11Rect)or;
 - (X11Rect) client_rect:(X11Rect)or;
-- (X11Rect) intended_frame;
 @end
 
 static const char *gravity_type(int gravity) {
@@ -2772,38 +2771,45 @@ get_logical_1 (int x, int base, int minimum, int inc)
         return (x - bottom) / inc;
 }
 
+/* The client sets the hints. Bound them so that the arithmetic in constrain_1 cannot overflow. 0 means "not set". */
+static int
+clamp_hint (int value)
+{
+    return value < 0 ? 0 : MIN (value, RESIZE_MAX_SIZE);
+}
+
 static void
 decode_size_hints (XSizeHints *hints, int base[2], int min[2],
                    int max[2], int inc[2])
 {
     if (hints->flags & PMinSize)
     {
-        min[0] = hints->min_width;
-        min[1] = hints->min_height;
+        min[0] = clamp_hint (hints->min_width);
+        min[1] = clamp_hint (hints->min_height);
     }
     else
         min[0] = min[1] = 0;
 
     if (hints->flags & PMaxSize)
     {
-        max[0] = hints->max_width;
-        max[1] = hints->max_height;
+        max[0] = clamp_hint (hints->max_width);
+        max[1] = clamp_hint (hints->max_height);
     }
     else
         max[0] = max[1] = 0;
 
     if (hints->flags & PBaseSize)
     {
-        base[0] = hints->base_width;
-        base[1] = hints->base_height;
+        base[0] = clamp_hint (hints->base_width);
+        base[1] = clamp_hint (hints->base_height);
     }
     else
         base[0] = base[1] = 0;
 
     if (hints->flags & PResizeInc)
     {
-        inc[0] = hints->width_inc;
-        inc[1] = hints->height_inc;
+        inc[0] = clamp_hint (hints->width_inc);
+        inc[1] = clamp_hint (hints->height_inc);
     }
     else
         inc[0] = inc[1] = 0;
@@ -2892,6 +2898,77 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
 - (X11Rect) validate_frame_rect:(X11Rect)r
 {
     return [self validate_frame_rect:r from_user:NO constrain:YES];
+}
+
+/* Apply the size hints to the frame size of R, for a resize by the user. */
+- (X11Rect) user_resize_size:(X11Rect)r
+{
+    X11Size s;
+
+    r.height -= _frame_title_height;
+    s = [self validate_window_size:r from_user:YES constrain:YES];
+    r.width = MIN (s.width, RESIZE_MAX_SIZE);
+    r.height = MIN (s.height + _frame_title_height, RESIZE_MAX_SIZE);
+
+    return r;
+}
+
+/* Return the frame rect for an interactive resize that moves EDGES of START by D. The edges that are not in EDGES
+ * stay where they are.
+ */
+- (X11Rect) user_resize_rect:(X11Rect)start edges:(unsigned)edges delta:(X11Point)d
+{
+    int right = start.x + start.width;
+    int bottom = start.y + start.height;
+    X11Rect r = start, v;
+    BOOL start_valid;
+
+    /* validate_window_position moves a window because of where the whole window is, not because of the dragged
+     * edge. A window that starts in such a place moves into a valid place, as in a move.
+     */
+    v = [_screen validate_window_position:start titlebar_height:_frame_title_height];
+    start_valid = v.x == start.x && v.y == start.y;
+
+    if (edges & RESIZE_EDGE_LEFT)
+        r.width -= d.x;
+    if (edges & RESIZE_EDGE_RIGHT)
+        r.width += d.x;
+    if (edges & RESIZE_EDGE_TOP)
+        r.height -= d.y;
+    if (edges & RESIZE_EDGE_BOTTOM)
+        r.height += d.y;
+
+    r = [self user_resize_size:r];
+
+    /* Anchor after the size hints, so that rounding to an increment does not move the fixed edge. */
+    if (edges & RESIZE_EDGE_LEFT)
+        r.x = right - r.width;
+    if (edges & RESIZE_EDGE_TOP)
+        r.y = bottom - r.height;
+
+    /* X positions are 16-bit. A huge min size on a head at negative coordinates can push the anchor past that. */
+    if (r.x < -RESIZE_MAX_SIZE || r.y < -RESIZE_MAX_SIZE)
+        return [self intended_frame];
+
+    v = [_screen validate_window_position:r titlebar_height:_frame_title_height];
+    if (!start_valid)
+        return v;
+
+    /* The title bar must stay on a head and out of the Dock. Stop the top edge there and keep the bottom edge. */
+    if ((edges & RESIZE_EDGE_TOP) && v.y != r.y)
+    {
+        r.y = v.y;
+        r.height = bottom - r.y;
+        r = [self user_resize_size:r];
+        r.y = bottom - r.height;
+        v = [_screen validate_window_position:r titlebar_height:_frame_title_height];
+    }
+
+    /* Any other shift moves a fixed edge. Keep the last valid rect. */
+    if (v.x != r.x || v.y != r.y)
+        return [self intended_frame];
+
+    return v;
 }
 
 - (NSString *) resizing_title

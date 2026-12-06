@@ -57,6 +57,10 @@ static struct {
     Time down_time;			/* milliseconds */
     X11Point down_location;
     X11Point offset;
+    X11Rect resize_start;
+    unsigned int resize_edges;
+    Window drag_id;			/* client id of the window in the move or resize */
+    xp_native_window_id drag_osx_id;	/* the native window that the Dock drag began on */
     int click_count;
     unsigned int down_attrs;
     unsigned dragging :1;
@@ -93,6 +97,31 @@ static inline int
 buttons_pressed (unsigned int state)
 {
     return count_bits (state & BUTTON_MASK);
+}
+
+/* End the move or resize in progress. The window of the drag can be gone: its frame or its grab window can be
+ * destroyed during the drag, and then no release comes.
+ */
+static void
+end_drag (void)
+{
+    x_window *w = pointer_state.drag_id ? x_get_window (pointer_state.drag_id) : nil;
+
+    if (pointer_state.dragging)
+    {
+#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
+        qwm_dock_drag_end(pointer_state.drag_osx_id);
+#endif
+    }
+    else if (pointer_state.resizing && w != nil)
+    {
+        [w remove_resizing_title];
+    }
+
+    pointer_state.dragging = NO;
+    pointer_state.resizing = NO;
+    pointer_state.resize_edges = 0;
+    pointer_state.drag_id = None;
 }
 
 static void *
@@ -194,6 +223,8 @@ x_event_button (XButtonEvent *e)
             {
                 /* First button press */
 
+                end_drag ();
+
                 /* FIXME: wrap around? */
                 if (e->time - pointer_state.down_time < DOUBLE_CLICK_TIME)
                     pointer_state.click_count++;
@@ -226,17 +257,9 @@ x_event_button (XButtonEvent *e)
             {
                 /* Releasing last button */
 
-                if (pointer_state.dragging)
+                if (pointer_state.dragging || pointer_state.resizing)
                 {
-#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
-                    qwm_dock_drag_end([w get_osx_id]);
-#endif
-                    pointer_state.dragging = NO;
-                }
-                else if (pointer_state.resizing)
-                {
-                    pointer_state.resizing = NO;
-                    [w remove_resizing_title];
+                    end_drag ();
                 }
                 else if (pointer_state.clicking)
                 {
@@ -320,16 +343,12 @@ x_event_motion_notify (XMotionEvent *e)
             if (buttons_pressed (e->state) == 0)
             {
                 /* We must have missed the button-release */
-                if(pointer_state.dragging) {
-#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
-                    qwm_dock_drag_end([w get_osx_id]);
-#endif
-                    pointer_state.dragging = NO;
-                }
-                if (pointer_state.resizing) {
-                    pointer_state.resizing = NO;
-                    [w remove_resizing_title];
-                }
+                end_drag ();
+            }
+            else if ((pointer_state.dragging || pointer_state.resizing) && w->_id != pointer_state.drag_id)
+            {
+                /* The drag belongs to another window. */
+                end_drag ();
             }
 
             if (pointer_state.dragging)
@@ -338,23 +357,23 @@ x_event_motion_notify (XMotionEvent *e)
                 r = X11RectMake(p.x + pointer_state.offset.x, p.y + pointer_state.offset.y,
                                 w->_current_frame.width, w->_current_frame.height);
                 r = [w->_screen validate_window_position:r titlebar_height:w->_frame_title_height];
+                /* The native window id can be unknown until the server sets its property. */
+                if (pointer_state.drag_osx_id == XP_NULL_NATIVE_WINDOW_ID)
+                    pointer_state.drag_osx_id = [w get_osx_id];
 #if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
-                qwm_dock_drag_begin([w get_osx_id]);
+                qwm_dock_drag_begin(pointer_state.drag_osx_id);
 #endif
                 [w resize_frame:r];
             }
             else if (pointer_state.resizing)
             {
             do_resize:
-                r = X11RectMake(w->_current_frame.x, w->_current_frame.y,
-                                pointer_state.offset.x + (p.x - pointer_state.down_location.x),
-                                pointer_state.offset.y + (p.y - pointer_state.down_location.y));
-                if (r.width > 0 && r.height > 0)
-                {
-                    r = [w validate_frame_rect:r from_user:YES];
-                    [w resize_frame:r];
-                    [w set_resizing_title:r];
-                }
+                r = [w user_resize_rect:pointer_state.resize_start
+                                  edges:pointer_state.resize_edges
+                                  delta:X11PointMake(p.x - pointer_state.down_location.x,
+                                                     p.y - pointer_state.down_location.y)];
+                [w resize_frame:r];
+                [w set_resizing_title:r];
             }
             else if (pointer_state.clicking)
             {
@@ -383,8 +402,9 @@ x_event_motion_notify (XMotionEvent *e)
                 {
                     if (e->window == w->_growbox_id)
                     {
-                        pointer_state.offset.x = w->_current_frame.width;
-                        pointer_state.offset.y = w->_current_frame.height;
+                        pointer_state.resize_start = [w intended_frame];
+                        pointer_state.resize_edges = RESIZE_EDGE_RIGHT | RESIZE_EDGE_BOTTOM;
+                        pointer_state.drag_id = w->_id;
                         pointer_state.resizing = YES;
                         goto do_resize;
                     }
@@ -393,6 +413,8 @@ x_event_motion_notify (XMotionEvent *e)
                     {
                         pointer_state.offset.x = w->_current_frame.x - pointer_state.down_location.x;
                         pointer_state.offset.y = w->_current_frame.y - pointer_state.down_location.y;
+                        pointer_state.drag_id = w->_id;
+                        pointer_state.drag_osx_id = [w get_osx_id];
                         pointer_state.dragging = YES;
                         goto do_drag;
                     }

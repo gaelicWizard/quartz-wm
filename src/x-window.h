@@ -31,6 +31,14 @@
 
 #include <X11/Xutil.h>
 
+/* The edges that an interactive resize moves. */
+enum {
+    RESIZE_EDGE_LEFT   = 1 << 0,
+    RESIZE_EDGE_RIGHT  = 1 << 1,
+    RESIZE_EDGE_TOP    = 1 << 2,
+    RESIZE_EDGE_BOTTOM = 1 << 3,
+};
+
 @interface x_window : NSObject
 {
 @public
@@ -209,6 +217,8 @@
 - (X11Rect) validate_client_rect:(X11Rect)r;
 - (X11Rect) validate_frame_rect:(X11Rect)r;
 - (X11Rect) validate_frame_rect:(X11Rect)r from_user:(BOOL)flag;
+- (X11Rect) intended_frame;
+- (X11Rect) user_resize_rect:(X11Rect)start edges:(unsigned)edges delta:(X11Point)d;
 - (void) set_resizing_title:(X11Rect)r;
 - (void) remove_resizing_title;
 - (void) error_shutdown;

@@ -93,6 +93,9 @@ extern void qwm_log_init(const char *prefs_domain);
 
 #define DRAG_THRESHOLD 3
 
+/* The largest X window position, and the bound for a size that comes from a client hint. */
+#define RESIZE_MAX_SIZE 32767
+
 #define PREFS_FFM "wm_ffm"
 #define PREFS_CLICK_THROUGH "wm_click_through"
 #define PREFS_LIMIT_SIZE "wm_limit_size"
