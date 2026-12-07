@@ -61,6 +61,7 @@
 - (xp_frame_class) get_xp_frame_class;
 - (void) map_unmap_client;
 - (BOOL) is_maximized;
+- (BOOL) can_shade;
 - (void) relink_transients:(x_list *)children;
 - (void) do_maximize;
 - (void) do_fullscreen:(BOOL)flag;
@@ -2093,6 +2094,14 @@ estimate_title_height (Window xwindow_id)
     [self update_frame];
 }
 
+/* A shaded frame shows only the title bar, so a frame without one cannot shade. Check the frame class because
+ * update_frame shades from _NET_WM_STATE before updating _frame_title_height.
+ */
+- (BOOL) can_shade
+{
+    return ([self get_xp_frame_class] & XP_FRAME_CLASS_DECOR_MASK) != XP_FRAME_CLASS_DECOR_NONE;
+}
+
 - (void) update_net_wm_action_property
 {
     long _atoms[32];
@@ -2104,7 +2113,7 @@ estimate_title_height (Window xwindow_id)
         _atoms[n_atoms++] = atoms.net_wm_action_resize;
     if (_frame_attr & XP_FRAME_ATTR_COLLAPSE)
         _atoms[n_atoms++] = atoms.net_wm_action_minimize;
-    if (_shadable && window_shading)
+    if (_shadable && window_shading && [self can_shade])
         _atoms[n_atoms++] = atoms.net_wm_action_shade;
     if (_frame_attr & XP_FRAME_ATTR_ZOOM)
     {
@@ -3040,7 +3049,7 @@ estimate_title_height (Window xwindow_id)
 {
     X11Rect r;
 
-    if (_shaded)
+    if (_shaded || ![self can_shade])
         return;
 
     TRACE ();
