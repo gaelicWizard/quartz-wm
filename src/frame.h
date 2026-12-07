@@ -67,6 +67,8 @@ typedef enum xp_frame_attr_enum xp_frame_attr;
 #define XP_FRAME_ATTRS_POINTER XP_FRAME_POINTER_ATTRS
 #endif
 
+#define XP_FRAME_CLASS_DECOR_MASK  (XP_FRAME_CLASS_DECOR_LARGE | XP_FRAME_CLASS_DECOR_SMALL | XP_FRAME_CLASS_DECOR_NONE)
+
 extern void draw_frame (int screen, Window xwindow_id, X11Rect outer_r,
                         X11Rect inner_r, xp_frame_class class,
                         xp_frame_attr attr, CFStringRef title,

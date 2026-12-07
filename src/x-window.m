@@ -40,8 +40,6 @@
 #define WINDOW_PLACE_DELTA_X 20
 #define WINDOW_PLACE_DELTA_Y 20
 
-#define XP_FRAME_CLASS_DECOR_MASK  (XP_FRAME_CLASS_DECOR_LARGE | XP_FRAME_CLASS_DECOR_SMALL | XP_FRAME_CLASS_DECOR_NONE)
-
 @interface x_window (local)
 - (void) update_wm_name;
 - (void) update_wm_protocols;

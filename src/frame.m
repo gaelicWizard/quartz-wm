@@ -30,13 +30,40 @@
 #include "quartz-wm.h"
 #include <X11/extensions/applewm.h>
 
+/* Xplugin gives one fixed height for each decoration class. Ask once, because each ask is a server round trip. */
 int
 frame_titlebar_height (xp_frame_class class)
 {
-    short x, y, w, h;
+    static struct {
+        xp_frame_class decor;
+        int height;
+    } cache[3];
+    static int cache_count;
+    xp_frame_class decor = class & XP_FRAME_CLASS_DECOR_MASK;
+    short x = 0, y = 0, w = 0, h = 0;
+    int i;
 
-    XAppleWMFrameGetRect (x_dpy, class, XP_FRAME_RECT_TITLEBAR,
-                          0, 0, 0, 0, 0, 0, 0, 0, &x, &y, &w, &h);
+    for (i = 0; i < cache_count; i++)
+    {
+        if (cache[i].decor == decor)
+            return cache[i].height;
+    }
+
+    if (!XAppleWMFrameGetRect (x_dpy, class, XP_FRAME_RECT_TITLEBAR,
+                               0, 0, 0, 0, 0, 0, 0, 0, &x, &y, &w, &h))
+    {
+        /* Fall back to Xplugin defaults without caching so that the next call asks again. */
+        if (decor == XP_FRAME_CLASS_DECOR_NONE)
+            return 0;
+        return decor == XP_FRAME_CLASS_DECOR_SMALL ? 16 : 22;
+    }
+
+    if (cache_count < (int) (sizeof (cache) / sizeof (cache[0])))
+    {
+        cache[cache_count].decor = decor;
+        cache[cache_count].height = h;
+        cache_count++;
+    }
 
     return h;
 }
