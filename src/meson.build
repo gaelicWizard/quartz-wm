@@ -1,4 +1,5 @@
 quartz_wm_sources = [
+    'decor.c',
     'dock-support-handler.m',
     'frame.m',
     'icon.c',

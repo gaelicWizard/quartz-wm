@@ -12,3 +12,10 @@ moveresize_test = executable(
     dependencies: xproto_dep,
 )
 test('moveresize', moveresize_test)
+
+decor_test = executable(
+    'decor-test',
+    ['decor-test.c', '../src/decor.c'],
+    include_directories: include_directories('../src'),
+)
+test('decor', decor_test)

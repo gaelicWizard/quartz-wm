@@ -1637,26 +1637,48 @@ resize_zone_region (int z)
     }
 }
 
+static const struct qwm_window_type *
+window_type_table (int *n)
+{
+    static struct qwm_window_type table[14];
+
+    if (table[0].atom == 0)
+    {
+        int i = 0;
+
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_combo, QWM_WINDOW_KIND_POPUP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_dnd, QWM_WINDOW_KIND_POPUP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_dropdown_menu, QWM_WINDOW_KIND_POPUP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_notification, QWM_WINDOW_KIND_POPUP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_popup_menu, QWM_WINDOW_KIND_POPUP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_tooltip, QWM_WINDOW_KIND_POPUP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_desktop, QWM_WINDOW_KIND_DESKTOP };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_dialog, QWM_WINDOW_KIND_DIALOG };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_dock, QWM_WINDOW_KIND_DOCK };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_normal, QWM_WINDOW_KIND_NORMAL };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_splash, QWM_WINDOW_KIND_SPLASH };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_menu, QWM_WINDOW_KIND_TORN_OFF };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_toolbar, QWM_WINDOW_KIND_TORN_OFF };
+        table[i++] = (struct qwm_window_type) { atoms.net_wm_window_type_utility, QWM_WINDOW_KIND_UTILITY };
+    }
+
+    *n = (int) (sizeof (table) / sizeof (table[0]));
+    return table;
+}
+
 - (void) update_net_wm_type_hints
 {
-    long _atoms[33];
-    int i, n;
+    const struct qwm_window_type *table;
+    long _atoms[32];
+    int n, n_table;
+    qwm_window_kind kind;
 
     n = x_get_property (_id, atoms.net_wm_window_type, _atoms, 32, 0);
+    table = window_type_table (&n_table);
+    kind = qwm_window_kind_for_types (_atoms, n, table, n_table, _transient_for != NULL);
 
-    /* Append the default type in case we see no understood types */
-    if(_transient_for)
-        _atoms[n++] = atoms.net_wm_window_type_dialog;
-    else
-        _atoms[n++] = atoms.net_wm_window_type_normal;
-
-    for (i = 0; i < n; i++) {
-        if((Atom)_atoms[i] == atoms.net_wm_window_type_combo ||
-           (Atom)_atoms[i] == atoms.net_wm_window_type_dnd ||
-           (Atom)_atoms[i] == atoms.net_wm_window_type_dropdown_menu ||
-           (Atom)_atoms[i] == atoms.net_wm_window_type_notification ||
-           (Atom)_atoms[i] == atoms.net_wm_window_type_popup_menu ||
-           (Atom)_atoms[i] == atoms.net_wm_window_type_tooltip) {
+    switch (kind) {
+        case QWM_WINDOW_KIND_POPUP:
             /* _NET_WM_WINDOW_TYPE_COMBO should be used on the windows that are
              * popped up by combo boxes. An example is a window that appears
              * below a text field with a list of suggested completions. This
@@ -1708,7 +1730,6 @@ resize_zone_region (int z)
 
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
-            _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
             _in_window_menu = NO;
             _level = AppleWMWindowLevelTornOff;
             _movable = NO;
@@ -1716,7 +1737,7 @@ resize_zone_region (int z)
             _shadable = NO;
 
             break;
-        } else if((Atom)_atoms[i] == atoms.net_wm_window_type_desktop) {
+        case QWM_WINDOW_KIND_DESKTOP:
             /* _NET_WM_WINDOW_TYPE_DESKTOP indicates a desktop feature. This
              * can include a single window containing desktop icons with the
              * same dimensions as the screen, allowing the desktop environment
@@ -1726,7 +1747,6 @@ resize_zone_region (int z)
 
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
-            _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
             _in_window_menu = NO;
             _level = AppleWMWindowLevelDesktop;
             _movable = NO;
@@ -1734,17 +1754,16 @@ resize_zone_region (int z)
             _shadable = NO;
 
             break;
-        } else if ((Atom)_atoms[i] == atoms.net_wm_window_type_dialog) {
+        case QWM_WINDOW_KIND_DIALOG:
             /* _NET_WM_WINDOW_TYPE_DIALOG indicates that this is a dialog
              * window. If _NET_WM_WINDOW_TYPE is not set, then windows with
              * WM_TRANSIENT_FOR set MUST be taken as this type.
              */
 
             _in_window_menu = NO;
-            _frame_attr &= ~XP_FRAME_ATTR_ZOOM;
 
             break;
-        } else if ((Atom)_atoms[i] == atoms.net_wm_window_type_dock) {
+        case QWM_WINDOW_KIND_DOCK:
             /* _NET_WM_WINDOW_TYPE_DOCK indicates a dock or panel feature.
              * Typically a Window Manager would keep such windows on top of
              * all other windows.
@@ -1756,7 +1775,6 @@ resize_zone_region (int z)
              */
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
-            _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
             _in_window_menu = NO;
             _level = AppleWMWindowLevelDock;
             _movable = NO;
@@ -1764,7 +1782,7 @@ resize_zone_region (int z)
             _shadable = NO;
 
             break;
-        } else if ((Atom)_atoms[i] == atoms.net_wm_window_type_normal) {
+        case QWM_WINDOW_KIND_NORMAL:
             /* _NET_WM_WINDOW_TYPE_NORMAL indicates that this is a normal,
              * top-level window. Windows with neither _NET_WM_WINDOW_TYPE nor
              * WM_TRANSIENT_FOR set MUST be taken as this type.
@@ -1773,14 +1791,13 @@ resize_zone_region (int z)
             /* We do this by default, so nothing to do here. */
 
             break;
-        } else if ((Atom)_atoms[i] == atoms.net_wm_window_type_splash) {
+        case QWM_WINDOW_KIND_SPLASH:
             /* _NET_WM_WINDOW_TYPE_SPLASH indicates that the window is a splash
              * screen displayed as an application is starting up.
              */
 
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
-            _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
             _in_window_menu = NO;
             _level = AppleWMWindowLevelFloating;
             _movable = NO;
@@ -1788,9 +1805,7 @@ resize_zone_region (int z)
             _shadable = NO;
 
             break;
-
-        } else if ((Atom)_atoms[i] == atoms.net_wm_window_type_menu ||
-                   (Atom)_atoms[i] == atoms.net_wm_window_type_toolbar) {
+        case QWM_WINDOW_KIND_TORN_OFF:
             /* _NET_WM_WINDOW_TYPE_TOOLBAR and _NET_WM_WINDOW_TYPE_MENU
              * indicate toolbar and pinnable menu windows, respectively
              * (i.e. toolbars and menus "torn off" from the main application).
@@ -1804,14 +1819,13 @@ resize_zone_region (int z)
 
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
-            _frame_decor = XP_FRAME_CLASS_DECOR_SMALL;
             _in_window_menu = NO;
             _level = AppleWMWindowLevelTornOff;
             _resizable = NO;
             _shadable = NO;
 
             break;
-        } else if ((Atom)_atoms[i] == atoms.net_wm_window_type_utility) {
+        case QWM_WINDOW_KIND_UTILITY:
             /* _NET_WM_WINDOW_TYPE_UTILITY indicates a small persistent utility
              * window, such as a palette or toolbox. It is distinct from type
              * TOOLBAR because it does not correspond to a toolbar torn off from
@@ -1822,7 +1836,6 @@ resize_zone_region (int z)
              */
 
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
-            _frame_decor = XP_FRAME_CLASS_DECOR_SMALL;
             _level = AppleWMWindowLevelFloating;
             _in_window_menu = NO;
             _always_click_through = YES;
@@ -1830,8 +1843,11 @@ resize_zone_region (int z)
             _shadable = NO;
 
             break;
-        }
     }
+
+    _frame_decor = frame_class_for_decor (qwm_frame_decor (kind, _motif_hides_title));
+    if (!qwm_allows_zoom (kind, _motif_hides_zoom))
+        _frame_attr &= ~XP_FRAME_ATTR_ZOOM;
 }
 
 - (void) update_net_wm_state_hints {
@@ -2010,18 +2026,11 @@ resize_zone_region (int z)
             _user_resizable = NO;
         if (!(hints[1] & 9))
             _frame_attr &= ~XP_FRAME_ATTR_COLLAPSE;
-        if (!(hints[1] & 17))
-            _frame_attr &= ~XP_FRAME_ATTR_ZOOM;
         if (!(hints[1] & 33))
             _frame_attr &= ~XP_FRAME_ATTR_CLOSE_BOX;
     }
-    if (hints[0] & 2)
-    {
-        /* hints[2] = decoration hints */
-
-        if (!(hints[2] & 9))
-            _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
-    }
+    _motif_hides_zoom = qwm_motif_hides_zoom (hints);
+    _motif_hides_title = qwm_motif_hides_title (hints);
     if (hints[3] != 0)
     {
         /* hints[3] = input class */
@@ -2046,7 +2055,8 @@ resize_zone_region (int z)
     _always_click_through = NO;
     _frame_attr  |= (XP_FRAME_ATTR_CLOSE_BOX | XP_FRAME_ATTR_COLLAPSE | XP_FRAME_ATTR_ZOOM);
     _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_MANAGED;
-    _frame_decor = XP_FRAME_CLASS_DECOR_LARGE;
+    _motif_hides_zoom = NO;
+    _motif_hides_title = NO;
     _in_window_menu = YES;
     _level = AppleWMWindowLevelNormal;
     _modal = NO;

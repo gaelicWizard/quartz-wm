@@ -68,6 +68,22 @@ frame_titlebar_height (xp_frame_class class)
     return h;
 }
 
+xp_frame_class
+frame_class_for_decor (qwm_decor decor)
+{
+    switch (decor)
+    {
+    case QWM_DECOR_SMALL:
+        return XP_FRAME_CLASS_DECOR_SMALL;
+    case QWM_DECOR_NONE:
+        return XP_FRAME_CLASS_DECOR_NONE;
+    case QWM_DECOR_LARGE:
+        break;
+    }
+
+    return XP_FRAME_CLASS_DECOR_LARGE;
+}
+
 static BOOL
 icon_is_transparent (const uint32_t *argb, size_t n)
 {

@@ -36,6 +36,7 @@
 #undef   Cursor
 
 #include "x11-geometry.h"
+#include "decor.h"
 
 #if !defined(XPLUGIN_VERSION) || XPLUGIN_VERSION < 4
 #warning "Old libXplugin version detected.  Some features may not be supported."
@@ -75,6 +76,7 @@ extern void draw_frame (int screen, Window xwindow_id, X11Rect outer_r,
                         int shortcut_index, unsigned int icon_width,
                         unsigned int icon_height, const uint32_t *icon_argb);
 extern int frame_titlebar_height (xp_frame_class class);
+extern xp_frame_class frame_class_for_decor (qwm_decor decor);
 extern X11Rect frame_tracking_rect (X11Rect outer_r, X11Rect inner_r,
                                     xp_frame_class class);
 extern Region frame_button_region (xp_frame_class class);

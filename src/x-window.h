@@ -131,6 +131,8 @@ enum resize_zone {
     unsigned _modal :1;
     unsigned _in_window_menu :1;
     unsigned _pending_raise :1;
+    unsigned _motif_hides_zoom :1;
+    unsigned _motif_hides_title :1;
 
     /* This differs from _current_frame.height in that it is the height
      * when the frame is not shaded.
