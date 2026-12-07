@@ -63,6 +63,8 @@
 - (BOOL) is_maximized;
 - (BOOL) is_maximized_rect:(X11Rect)r;
 - (BOOL) can_shade;
+- (BOOL) frame_rebuild_deferred;
+- (void) apply_stale_frame_hints;
 - (void) move_frame_for_title_height:(int)old_height maximized:(BOOL)was_maximized;
 - (void) fit_client_to_frame;
 - (void) relink_transients:(x_list *)children;
@@ -231,6 +233,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     x_input_end_drag (self);
 
+    /* The window leaves its frame. The next update_frame reads every hint again. */
+    _frame_hints_stale = NO;
+
     if(_minimized) {
         [self do_uncollapse_and_tell_dock:YES with_animation:NO];
     }
@@ -279,13 +284,17 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Update our children to not be transient for us */
     if(_transients) {
-        x_list *node;
+        x_list *descendants = NULL, *node;
 
         /* We're about to stop being their parent, so nothing would restore
          * anything we left collapsed on our behalf. This walks the whole
          * subtree, not just our direct children.
          */
-        [self uncollapse_transients];
+        if (!_rebuilding_frame) {
+            descendants = [self transient_descendants];
+            for (node = descendants; node != NULL; node = node->next)
+                [(x_window *) node->data retain];
+        }
 
         for(node = _transients; node; node = node->next) {
             x_window *child = node->data;
@@ -294,6 +303,17 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
         x_list_free(_transients);
         _transients = NULL;
+
+        for (node = descendants; node != NULL; node = node->next) {
+            x_window *child = node->data;
+            if (!child->_removed && !child->_deleted) {
+                [child uncollapse_with_parent];
+                [child apply_stale_frame_hints];
+            }
+            [child release];
+        }
+
+        x_list_free (descendants);
     }
 
     _reparented = NO;
@@ -2258,11 +2278,33 @@ adjust_frame_height (size_t height, int delta, int min_height)
         {
             child->_transient_for_id = 0;
             [child update_parent];
+            [child apply_stale_frame_hints];
         }
         [child release];
     }
 
     x_list_free (children);
+}
+
+/* A rebuild of the frame brings a minimized or hidden window back, and a rebuild during a Dock animation replaces the
+ * frame that the Dock moves. Wait until the window is back.
+ */
+- (BOOL) frame_rebuild_deferred
+{
+    return _minimized || _collapsed_with_parent || _hidden || _animating;
+}
+
+/* Wait while our parent is rebuilding its frame or being removed; relink_transients: or reparent_out applies our
+ * stale hints once the parent settles.
+ */
+- (void) apply_stale_frame_hints
+{
+    if (!_frame_hints_stale || !_reparented || _removed || _deleted || [self frame_rebuild_deferred])
+        return;
+    if (_transient_for != nil && (_transient_for->_rebuilding_frame || _transient_for->_removed))
+        return;
+
+    [self update_frame];
 }
 
 - (void) update_frame
@@ -2272,6 +2314,13 @@ adjust_frame_height (size_t height, int delta, int min_height)
     BOOL was_maximized = NO;
 
     TRACE();
+
+    if (_reparented && [self frame_rebuild_deferred]) {
+        _frame_hints_stale = YES;
+        return;
+    }
+
+    _frame_hints_stale = NO;
 
     /* Read before the hints change the state that the test uses. A shaded frame has the height of its title bar. */
     if (_reparented) {
@@ -2346,15 +2395,15 @@ adjust_frame_height (size_t height, int delta, int min_height)
             for(node = transients; node; node = node->next)
                 [(x_window *) node->data retain];
 
+            _rebuilding_frame = YES;
             [self reparent_out];
             [self reparent_in];
+            _rebuilding_frame = NO;
 
             if(need_resize_frame)
                 [self resize_frame:new_frame_size force:YES];
             else if(keep_client)
                 [self fit_client_to_frame];
-
-            [self relink_transients:transients];
 
             [self map_unmap_client];
             if(_reparented)
@@ -2366,6 +2415,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
                 [self focus:CurrentTime raise:YES force:YES];
 
             XAppleWMSetWindowLevel(x_dpy, _frame_id, _level);
+
+            [self relink_transients:transients];
         } else if(_level != old_level) {
             XAppleWMSetWindowLevel(x_dpy, _frame_id, _level);
         }
@@ -2457,6 +2508,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
         [self schedule_icon_update:QWM_ICON_UPDATE_DELAY];
     } else if(atom == atoms.wm_normal_hints) {
         [self update_frame]; // calls [self update_size_hints]
+    } else if(atom == atoms.motif_wm_hints || atom == atoms.net_wm_window_type) {
+        [self update_frame];
     } else if(atom == atoms.wm_protocols) {
         [self update_wm_protocols];
     } else if (atom == atoms.native_window_id) {
@@ -2903,6 +2956,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if (!success) {
         _minimized = NO;
         _minimized_osx_id = XP_NULL_NATIVE_WINDOW_ID;
+        [self apply_stale_frame_hints];
         return;
     }
 
@@ -2998,6 +3052,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
     DB ("update_net_wm_state_property from uncollapse_with_parent");
     [self update_net_wm_state_property];
+
+    [self apply_stale_frame_hints];
 }
 
 - (void) do_collapse
@@ -3052,6 +3108,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     XDeleteProperty (x_dpy, _frame_id, atoms.apple_no_order_in);
 
     if(success) {
+        [self apply_stale_frame_hints];
         [self uncollapse_transients];
         [self raise];
     }
@@ -3069,8 +3126,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
     _minimized = NO;
 
-    if (_minimized_osx_id == XP_NULL_NATIVE_WINDOW_ID)
+    if (_minimized_osx_id == XP_NULL_NATIVE_WINDOW_ID) {
+        [self apply_stale_frame_hints];
         return;
+    }
 
     [self map_unmap_client];
 
@@ -3327,6 +3386,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
         XMapWindow (x_dpy, _frame_id);
         [self decorate];
     }
+
+    [self apply_stale_frame_hints];
 }
 
 static int

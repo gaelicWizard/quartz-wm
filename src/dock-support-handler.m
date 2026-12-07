@@ -66,7 +66,7 @@ void dock_event_handler(xp_dock_event *event) {
                 w = x_get_window_by_osx_id (*native_wid);
                 if (w == NULL) {
                     DB("Invalid native window id: %u\n", *native_wid);
-                    return;
+                    continue;
                 }
 
                 switch (event->type) {
@@ -87,9 +87,11 @@ void dock_event_handler(xp_dock_event *event) {
                         break;
                 }
             }
-            XFlush (x_dpy);
             break;
         default:
-            break;
+            return;
     }
+
+    /* Drain any X events buffered during synchronous round trips in apply_stale_frame_hints. */
+    x_input_run ();
 }
