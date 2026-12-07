@@ -55,11 +55,17 @@ qwm_hung_is_local_process (const struct qwm_hung_facts *f)
     if (!f->has_proc_info || f->proc_uid != f->user_uid || f->proc_ruid != f->user_uid)
         return 0;
 
-    /* A changed start time means that the PID now names another process. */
-    if (f->start_at_manage == 0 || f->start_now != f->start_at_manage)
+    if (!qwm_hung_same_process (f->start_at_manage, f->start_now))
         return 0;
 
     return 1;
+}
+
+int
+qwm_hung_same_process (uint64_t start_then, uint64_t start_now)
+{
+    /* A changed start time means that the PID now names another process. 0 is unknown and proves nothing. */
+    return start_then != 0 && start_now == start_then;
 }
 
 /* Copies a host name in lower case, without a trailing "." or ".local". Returns 0 for a name that is not a plain

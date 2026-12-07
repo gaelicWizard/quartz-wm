@@ -2,6 +2,7 @@ quartz_wm_sources = [
     'client-process.m',
     'decor.c',
     'dock-support-handler.m',
+    'force-quit.m',
     'frame.m',
     'hung.c',
     'icon.c',

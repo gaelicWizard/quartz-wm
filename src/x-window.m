@@ -31,6 +31,7 @@
 #include "frame.h"
 #include "utils.h"
 #import "client-process.h"
+#import "force-quit.h"
 
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
@@ -3018,6 +3019,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
         DB("w:%lx does not respond", _id);
 
+        qwm_force_quit_offer (self, _ping_user);
+
         /* The requests above can leave events in the Xlib queue, where the socket source does not see them. */
         x_input_run ();
     }
@@ -3034,6 +3037,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if (_not_responding && !_removed)
     {
         _not_responding = NO;
+        qwm_force_quit_cancel (_id);
         [self decorate];
         x_update_window_in_menu (self);
         DB("w:%lx responds again", _id);
@@ -3046,6 +3050,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     _ping_pending = NO;
     _ping_user = NO;
     _not_responding = NO;
+    qwm_force_quit_cancel (_id);
 }
 
 /* A reply only clears the state of a pending ping, so a forged reply cannot start any action. */
@@ -3111,6 +3116,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
         {
             if (user)
                 _ping_user = YES;
+
+            /* A user close shows the alert again at once. A close from any client waits for the cool-down. */
+            if (_not_responding)
+                qwm_force_quit_offer (self, user);
         }
         else if (_does_net_wm_ping && ping_timeout > 0)
         {

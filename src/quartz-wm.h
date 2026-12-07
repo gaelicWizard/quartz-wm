@@ -115,6 +115,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #define PREFS_AUTO_QUIT "wm_auto_quit"
 #define PREFS_AUTO_QUIT_TIMEOUT "wm_auto_quit_timeout"
 #define PREFS_PING_TIMEOUT "wm_ping_timeout"
+#define PREFS_FORCE_QUIT_HUNG "wm_force_quit_hung"
 #define PREFS_MINIMIZE_ON_DOUBLE_CLICK "AppleMiniaturizeOnDoubleClick"
 #define PREFS_SHOW_SHORTCUT "wm_show_shortcut"
 #define PREFS_ENABLE_KEY_EQUIVALENTS "enable_key_equivalents"
@@ -124,6 +125,7 @@ extern x_list *screen_list;
 extern BOOL focus_follows_mouse, focus_click_through, limit_window_size, focus_on_new_window, window_shading, rootless, auto_quit, minimize_on_double_click, show_shortcut, enable_key_equivalents;
 extern int auto_quit_timeout;
 extern int ping_timeout;
+extern BOOL force_quit_hung;
 extern void x_grab_server (Bool do_sync);
 extern void x_ungrab_server (void);
 extern void x_update_meta_modifier (void);
@@ -174,6 +176,9 @@ extern XAppleWMAttachTransientProcPtr _XAppleWMAttachTransient;
 
 /* The server reports AppleWM 1.5 only when it can draw a title bar icon. */
 extern BOOL frame_icon_supported;
+
+/* The server reports AppleWM 1.5 or later when X11.app can show the force quit alert. */
+extern BOOL force_quit_supported;
 
 struct atoms_struct_t {
     Atom apple_no_order_in;

@@ -31,6 +31,7 @@
 #include "frame.h"
 #import "x-screen.h"
 #import "x-window.h"
+#import "force-quit.h"
 
 #include <pthread.h>
 #include <stdlib.h>
@@ -71,6 +72,7 @@ BOOL rootless = YES;
 BOOL auto_quit = NO;
 int auto_quit_timeout = 3;   /* Seconds to wait before auto-quiting */
 int ping_timeout = 5;        /* Seconds to wait for a _NET_WM_PING reply, 0 for no ping */
+BOOL force_quit_hung = YES;  /* Offer to force quit a client that does not answer its ping */
 BOOL minimize_on_double_click = YES;
 BOOL show_shortcut = NO;
 BOOL enable_key_equivalents = YES; /* quartz-wm doesn't use this per
@@ -87,6 +89,7 @@ aslclient aslc;
 XAppleWMSendPSNProcPtr _XAppleWMSendPSN;
 XAppleWMAttachTransientProcPtr _XAppleWMAttachTransient;
 BOOL frame_icon_supported = NO;
+BOOL force_quit_supported = NO;
 
 /* X11 code */
 _X_NORETURN
@@ -373,6 +376,8 @@ x_init (void)
     _XAppleWMAttachTransient = dlsym(RTLD_DEFAULT, "XAppleWMAttachTransient");
 
     frame_icon_supported = have_applewm_version &&
+        (AppleWMMajorVersion > 1 || (AppleWMMajorVersion == 1 && AppleWMMinorVersion >= 5));
+    force_quit_supported = have_applewm_version &&
         (AppleWMMajorVersion > 1 || (AppleWMMajorVersion == 1 && AppleWMMinorVersion >= 5));
 
     /* Let the server know our Canonical PSN */
@@ -957,6 +962,7 @@ static inline void prefs_read(void) {
         ping_timeout = 0;
     else if (ping_timeout > 60)
         ping_timeout = 60;
+    force_quit_hung     = prefs_get_bool (CFSTR (PREFS_FORCE_QUIT_HUNG), force_quit_hung);
     minimize_on_double_click = prefs_get_bool (CFSTR(PREFS_MINIMIZE_ON_DOUBLE_CLICK), minimize_on_double_click);
     show_shortcut       = prefs_get_bool (CFSTR (PREFS_SHOW_SHORTCUT), show_shortcut);
     enable_key_equivalents = prefs_get_bool (CFSTR (PREFS_ENABLE_KEY_EQUIVALENTS), enable_key_equivalents);
@@ -975,6 +981,9 @@ static void signal_handler_cb(CFRunLoopObserverRef observer __unused,
 
         prefs_reload = NO;
         prefs_read();
+
+        if (!force_quit_hung || ping_timeout == 0)
+            qwm_force_quit_cancel_all ();
 
         /* We need to update the click_through/shading policy on our windows */
         for (s_node = screen_list; s_node != NULL; s_node = s_node->next) {

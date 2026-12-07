@@ -29,6 +29,7 @@
 #include "quartz-wm.h"
 #import "x-screen.h"
 #import "x-window.h"
+#import "force-quit.h"
 #include "frame.h"
 #include "moveresize.h"
 #include "utils.h"
@@ -439,6 +440,7 @@ x_event_button (XButtonEvent *e)
         unsigned int old_attrs = w->_frame_attr;
         X11Point p = X11PointMake (e->x, e->y);
         BOOL zone = e->window != w->_frame_id;
+        BOOL retained = NO;
 
         if (e->type == ButtonPress)
         {
@@ -506,13 +508,6 @@ x_event_button (XButtonEvent *e)
                     /* Only if it went pressed the same button it came released on */
                     attrs &= pointer_state.down_attrs;
 
-                    if (attrs & XP_FRAME_ATTR_CLOSE_BOX)
-                        [w do_close:e->time user:YES];
-                    else if (attrs & XP_FRAME_ATTR_COLLAPSE)
-                        [w do_collapse];
-                    else if (attrs & XP_FRAME_ATTR_ZOOM)
-                        [w do_zoom];
-
                     XP_FRAME_ATTR_UNSET_CLICKED (w->_frame_attr,
                                                  XP_FRAME_ATTRS_ANY_BUTTON);
 
@@ -522,6 +517,18 @@ x_event_button (XButtonEvent *e)
                     w->_frame_attr |= attrs & XP_FRAME_ATTR_PRELIGHT;
 
                     pointer_state.clicking = NO;
+                    pointer_state.down_id = 0;
+
+                    /* The close can run x_input_run, which can remove and release the window. */
+                    [w retain];
+                    retained = YES;
+
+                    if (attrs & XP_FRAME_ATTR_CLOSE_BOX)
+                        [w do_close:e->time user:YES];
+                    else if (attrs & XP_FRAME_ATTR_COLLAPSE)
+                        [w do_collapse];
+                    else if (attrs & XP_FRAME_ATTR_ZOOM)
+                        [w do_zoom];
                 }
                 else if (pointer_state.click_count == 2)
                 {
@@ -536,10 +543,13 @@ x_event_button (XButtonEvent *e)
             }
         }
 
-        if (w->_frame_attr != old_attrs)
+        if (!w->_removed && w->_frame_attr != old_attrs)
         {
             [w decorate];
         }
+
+        if (retained)
+            [w release];
     }
 }
 
@@ -994,11 +1004,16 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
         "BringAllToFront", "HideWindow", "HideAll", "ShowAll",
         "Unknown", "Unknown", "WindowMenuItem", "WindowMenuNotify",
         "NextWindow", "PreviousWindow", "ReopenApplication",
+        "ForceQuitAccepted", "ForceQuitDeclined",
     };
 
     static const char *activation_kinds[] = {
         "IsActive", "IsInactive", "ReloadPreferences"
     };
+
+    /* Another client can send these events with XSendEvent. Only the server may ask quartz-wm to act. */
+    if (e->send_event)
+        return;
 
     switch (e->type - x_apple_wm_event_base)
     {
@@ -1066,6 +1081,11 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
 
             case AppleWMReopenApplication:
                 x_reopen_application (e->time);
+                break;
+
+            case AppleWMForceQuitAccepted:
+            case AppleWMForceQuitDeclined:
+                qwm_force_quit_answered (e->arg, e->kind == AppleWMForceQuitAccepted);
                 break;
         }
             break;

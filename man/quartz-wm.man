@@ -90,6 +90,23 @@ Show each window's key equivalent, if it has one, in its title bar.
 quartz-wm sends a _NET_WM_PING with each close request. If the application
 does not answer in this many seconds, the title bar and the Window menu show
 (Not Responding). 0 turns this off. The largest value is 60.
+.It defaults write __bundle_id_prefix__.X11 wm_force_quit_hung -bool false
+An application can fail to answer a close request and its ping. quartz-wm
+then asks X11.app to offer to force it to quit. This key turns the offer off.
+The mark in the title bar and in the Window menu stays. Without the offer,
+VoiceOver users get the state from the Window menu only. The offer needs an X
+server that reports AppleWM protocol version 1.5 or later.
+.Pp
+X11.app shows one offer at a time. If a second application does not
+respond, close its window again after the first offer ends.
+.Pp
+Force Quit disconnects the application from the X server. quartz-wm also
+signals the process, but only with proof from the X server: the server reports
+the same process ID as the window, the window names this host, the process
+runs as the user, and its start time matches when the window was first managed.
+The process then gets SIGTERM. If the same process still runs after 5 seconds,
+it gets SIGKILL. Windows already open before quartz-wm started are only
+disconnected.
 .El
 .Sh LOGGING
 .Pp

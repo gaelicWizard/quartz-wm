@@ -196,12 +196,23 @@ test_host (void)
     CHECK(qwm_host_matches (long_name, 255, "tifa.local") == 1);
 }
 
+static void
+test_same_process (void)
+{
+    CHECK(qwm_hung_same_process (1700000000000000ULL, 1700000000000000ULL) == 1);
+    CHECK(qwm_hung_same_process (1700000000000000ULL, 1700000000000001ULL) == 0);
+    CHECK(qwm_hung_same_process (1700000000000000ULL, 0) == 0);
+    CHECK(qwm_hung_same_process (0, 1700000000000000ULL) == 0);
+    CHECK(qwm_hung_same_process (0, 0) == 0);
+}
+
 int
 main (void)
 {
     test_local ();
     test_rules ();
     test_host ();
+    test_same_process ();
 
     if (failures)
     {

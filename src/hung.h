@@ -55,6 +55,9 @@ struct qwm_hung_facts {
  */
 extern int qwm_hung_is_local_process (const struct qwm_hung_facts *f);
 
+/* Return 1 if two start times of one PID, in microseconds, prove the same process. 0 is an unknown start time. */
+extern int qwm_hung_same_process (uint64_t start_then, uint64_t start_now);
+
 /* Return 1 if the WM_CLIENT_MACHINE value of LEN bytes names LOCAL_HOST. */
 extern int qwm_host_matches (const char *client_machine, size_t len, const char *local_host);
 
