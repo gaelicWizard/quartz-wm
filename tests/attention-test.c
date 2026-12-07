@@ -86,6 +86,64 @@ test_seen (void)
     CHECK(qwm_attention_seen (&a) == 1);
     CHECK(!a.demands);
     CHECK(qwm_attention_seen (&a) == 0);
+
+    qwm_attention_set_urgent (&a, 1, 0);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_seen (&a) == 0);
+    CHECK(a.urgent_seen);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+}
+
+static void
+test_urgent (void)
+{
+    struct qwm_attention a = {0};
+
+    /* Non-boolean nonzero values (such as XUrgencyHint = 256) normalize cleanly. */
+    qwm_attention_set_urgent (&a, 256, 0);
+    CHECK(a.urgent && !a.urgent_seen);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+
+    /* Set while the window has the attention: no request. */
+    qwm_attention_set_urgent (&a, 0, 0);
+    CHECK(!a.urgent && !a.urgent_seen);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    qwm_attention_set_urgent (&a, 1, 1);
+    CHECK(a.urgent && a.urgent_seen);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+
+    /* A repeat of the bit after the user saw the window does not ask again. */
+    qwm_attention_set_urgent (&a, 1, 0);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+
+    /* Clear and set asks again. */
+    qwm_attention_set_urgent (&a, 0, 0);
+    qwm_attention_set_urgent (&a, 1, 0);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+}
+
+static void
+test_both (void)
+{
+    struct qwm_attention a = {0};
+
+    qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0);
+    qwm_attention_set_urgent (&a, 1, 0);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_seen (&a) == 1);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+
+    /* Clearing demands while unseen urgent remains keeps attention active. */
+    qwm_attention_set_urgent (&a, 0, 0);
+    qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0);
+    qwm_attention_set_urgent (&a, 1, 0);
+    CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_REMOVE, 0) == 1);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+
+    /* The client clears the hint: the demand alone stays informational. */
+    qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0);
+    qwm_attention_set_urgent (&a, 0, 0);
+    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
 }
 
 int
@@ -93,6 +151,8 @@ main (void)
 {
     test_demands ();
     test_seen ();
+    test_urgent ();
+    test_both ();
 
     if (failures)
     {

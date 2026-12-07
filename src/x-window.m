@@ -1551,10 +1551,17 @@ not_responding_title (NSString *title)
 
 - (void) update_wm_hints
 {
+    int urgent;
+
     if (_wm_hints != NULL)
         XFree (_wm_hints);
 
     _wm_hints = XGetWMHints (x_dpy, _id);
+
+    /* ICCCM gives the UrgencyHint bit to the client, so quartz-wm only reads it. */
+    urgent = _wm_hints != NULL && (_wm_hints->flags & XUrgencyHint) != 0;
+    qwm_attention_set_urgent (&_attention, urgent, [self has_attention_now]);
+    [self attention_changed:NO];
 }
 
 /* WM_HINTS icon pixmap and mask ids, or None when the hint is not set. */

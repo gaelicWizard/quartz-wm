@@ -22,7 +22,9 @@
  * @APPLE_LICENSE_HEADER_END@
  */
 
-/* The rules for _NET_WM_STATE_DEMANDS_ATTENTION. They need no X connection, so a standalone test can run them. */
+/* The rules for _NET_WM_STATE_DEMANDS_ATTENTION and the ICCCM UrgencyHint. They need no X connection, so a
+ * standalone test can run them.
+ */
 
 #ifndef QWM_ATTENTION_H
 #define QWM_ATTENTION_H
@@ -39,12 +41,17 @@ typedef enum {
 
 struct qwm_attention {
     unsigned demands :1;        /* _NET_WM_STATE_DEMANDS_ATTENTION, set by the client or the WM */
+    unsigned urgent :1;         /* UrgencyHint in WM_HINTS, owned by the client */
+    unsigned urgent_seen :1;    /* the user saw the window after the client set UrgencyHint */
 };
 
 /* ACTION is a QWM_NET_WM_STATE_* action (0 remove, 1 add, 2 toggle). SEEN is nonzero when the window has the
  * attention now. Return nonzero when DEMANDS changed.
  */
 extern int qwm_attention_change_demands (struct qwm_attention *a, long action, int seen);
+
+/* URGENT is the UrgencyHint bit from WM_HINTS. SEEN is as for qwm_attention_change_demands. */
+extern void qwm_attention_set_urgent (struct qwm_attention *a, int urgent, int seen);
 
 /* The window got the attention. Return nonzero when DEMANDS changed. */
 extern int qwm_attention_seen (struct qwm_attention *a);
