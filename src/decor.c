@@ -84,6 +84,16 @@ qwm_frame_decor (qwm_window_kind kind, int motif_hides_title)
 }
 
 int
+qwm_position_strip_height (int title_height, int movable, int nominal_height, int frame_height)
+{
+    if (title_height > 0)
+        return title_height;
+    if (!movable || frame_height <= 0 || nominal_height <= 0)
+        return 0;
+    return nominal_height < frame_height ? nominal_height : frame_height;
+}
+
+int
 qwm_allows_zoom (qwm_window_kind kind, int motif_hides_zoom)
 {
     return kind != QWM_WINDOW_KIND_DIALOG && !motif_hides_zoom;

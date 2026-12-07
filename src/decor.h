@@ -22,8 +22,8 @@
  * @APPLE_LICENSE_HEADER_END@
  */
 
-/* Frame decoration rules that need no X connection. update_frame and the estimate for an unmanaged window use the
- * same rules, and a standalone test can run them.
+/* Frame decoration and positioning rules that need no X connection. update_frame and the estimate for an unmanaged
+ * window use the same rules, and a standalone test can run them.
  */
 
 #ifndef QWM_DECOR_H
@@ -71,5 +71,11 @@ extern qwm_decor qwm_frame_decor (qwm_window_kind kind, int motif_hides_title);
 
 /* Return nonzero when KIND and Motif functions allow XP_FRAME_ATTR_ZOOM (zoom, maximize, and full screen). */
 extern int qwm_allows_zoom (qwm_window_kind kind, int motif_hides_zoom);
+
+/* Return the height of the top strip of a frame that must stay on a head. A frame with a title bar keeps the title
+ * bar on a head. An undecorated, MOVABLE frame keeps NOMINAL_HEIGHT on a head, because the client can draw its own
+ * title bar there. The strip is never taller than the frame.
+ */
+extern int qwm_position_strip_height (int title_height, int movable, int nominal_height, int frame_height);
 
 #endif /* QWM_DECOR_H */

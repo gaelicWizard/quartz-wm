@@ -346,12 +346,21 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     XSendEvent(x_dpy, _id, False, StructureNotifyMask, &e);
 }
 
+/* The server cuts the menu bar out of each head. Keep the top strip of a window on a head, so that the user can always
+ * reach the title bar, including a client-drawn title bar.
+ */
+- (size_t) position_strip_height:(X11Rect)r
+{
+    return qwm_position_strip_height (_frame_title_height, _movable && !_fullscreen,
+                                      frame_titlebar_height (XP_FRAME_CLASS_DECOR_LARGE), r.height);
+}
+
 - (void) validate_position {
     X11Rect r;
 
     TRACE();
 
-    r = [_screen validate_window_position:_current_frame titlebar_height:_frame_title_height];
+    r = [_screen validate_window_position:_current_frame titlebar_height:[self position_strip_height:_current_frame]];
 
     if(r.x != _current_frame.x || r.y != _current_frame.y) {
         XMoveWindow(x_dpy, _frame_id, r.x, r.y);
@@ -2224,7 +2233,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     {
         r.y -= delta;
         r.height = adjust_frame_height (r.height, delta, min_height);
-        r = [_screen validate_window_position:r titlebar_height:_frame_title_height];
+        r = [_screen validate_window_position:r titlebar_height:[self position_strip_height:r]];
     }
 
     if (_has_unzoomed_frame)
@@ -3521,7 +3530,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     X11Size s = [self validate_window_size:r];
     r.width = s.width;
     r.height = s.height;
-    return [_screen validate_window_position:r titlebar_height:_frame_title_height];
+    return [_screen validate_window_position:r titlebar_height:[self position_strip_height:r]];
 }
 
 - (X11Rect) validate_frame_rect:(X11Rect)r
@@ -3535,7 +3544,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     r.height = s.height + _frame_title_height;
 
     DB("r:(%d,%d %dx%d)", r.x, r.y, r.width, r.height);
-    return [_screen validate_window_position:r titlebar_height:_frame_title_height];
+    return [_screen validate_window_position:r titlebar_height:[self position_strip_height:r]];
 }
 
 - (X11Rect) validate_frame_rect:(X11Rect)r from_user:(BOOL)flag
@@ -3574,7 +3583,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     /* validate_window_position moves a window because of where the whole window is, not because of the dragged
      * edge. A window that starts in such a place moves into a valid place, as in a move.
      */
-    v = [_screen validate_window_position:start titlebar_height:_frame_title_height];
+    v = [_screen validate_window_position:start titlebar_height:[self position_strip_height:start]];
     start_valid = v.x == start.x && v.y == start.y;
 
     if (edges & RESIZE_EDGE_LEFT)
@@ -3598,7 +3607,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     if (r.x < -RESIZE_MAX_SIZE || r.y < -RESIZE_MAX_SIZE)
         return [self intended_frame];
 
-    v = [_screen validate_window_position:r titlebar_height:_frame_title_height];
+    v = [_screen validate_window_position:r titlebar_height:[self position_strip_height:r]];
     if (!start_valid)
         return v;
 
@@ -3609,7 +3618,7 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
         r.height = bottom - r.y;
         r = [self user_resize_size:r];
         r.y = bottom - r.height;
-        v = [_screen validate_window_position:r titlebar_height:_frame_title_height];
+        v = [_screen validate_window_position:r titlebar_height:[self position_strip_height:r]];
     }
 
     /* Any other shift moves a fixed edge. Keep the last valid rect. */

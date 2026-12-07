@@ -217,6 +217,7 @@ enum resize_zone {
 - (void) x_focus_in;
 - (void) x_focus_out;
 - (unsigned) hit_test_frame:(X11Point)point;
+- (size_t) position_strip_height:(X11Rect)r;
 - (BOOL) client_can_move;
 - (unsigned) client_resize_edges:(unsigned)edges;
 - (XID) resize_cursor_for_edges:(unsigned)edges;

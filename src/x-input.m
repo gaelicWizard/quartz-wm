@@ -233,7 +233,7 @@ move_step (x_window *w, X11Point p)
 
     r = X11RectMake(p.x + pointer_state.offset.x, p.y + pointer_state.offset.y,
                     w->_current_frame.width, w->_current_frame.height);
-    r = [w->_screen validate_window_position:r titlebar_height:w->_frame_title_height];
+    r = [w->_screen validate_window_position:r titlebar_height:[w position_strip_height:r]];
     /* The native window id can be unknown until the server sets its property. */
     if (pointer_state.drag_osx_id == XP_NULL_NATIVE_WINDOW_ID)
         pointer_state.drag_osx_id = [w get_osx_id];

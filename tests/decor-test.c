@@ -157,6 +157,20 @@ test_allows_zoom (void)
     CHECK(!qwm_allows_zoom (QWM_WINDOW_KIND_TORN_OFF, 1));
 }
 
+static void
+test_strip (void)
+{
+    CHECK(qwm_position_strip_height (22, 1, 22, 300) == 22);
+    CHECK(qwm_position_strip_height (16, 1, 22, 300) == 16);
+    CHECK(qwm_position_strip_height (16, 0, 22, 300) == 16);
+    CHECK(qwm_position_strip_height (0, 1, 22, 300) == 22);
+    CHECK(qwm_position_strip_height (0, 1, 22, 10) == 10);
+    CHECK(qwm_position_strip_height (0, 0, 22, 300) == 0);
+    CHECK(qwm_position_strip_height (0, 1, 22, 0) == 0);
+    CHECK(qwm_position_strip_height (0, 1, 0, 300) == 0);
+    CHECK(qwm_position_strip_height (0, 1, -1, 300) == 0);
+}
+
 int
 main (void)
 {
@@ -164,6 +178,7 @@ main (void)
     test_motif ();
     test_decor ();
     test_allows_zoom ();
+    test_strip ();
 
     if (failures)
     {
