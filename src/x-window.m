@@ -1014,14 +1014,16 @@ resize_zone_region (int z)
     return region;
 }
 
-/* Return the edges that the user can drag. An axis whose min and max size are equal gets no zone. */
-- (unsigned) resizable_edges
+/* Return the edges that the size hints and the Motif functions hint let the user drag. An axis whose min and max
+ * size are equal has no edge. The frame decorations do not count: a client that draws its own title bar can ask for a
+ * resize with _NET_WM_MOVERESIZE.
+ */
+- (unsigned) allowed_resize_edges
 {
     unsigned edges = RESIZE_EDGE_LEFT | RESIZE_EDGE_RIGHT | RESIZE_EDGE_TOP | RESIZE_EDGE_BOTTOM;
     int base[2], min[2], max[2], inc[2];
 
-    if (!_resizable || !_user_resizable || _shaded
-        || ([self get_xp_frame_class] & XP_FRAME_CLASS_DECOR_MASK) == XP_FRAME_CLASS_DECOR_NONE)
+    if (!_resizable || !_user_resizable)
         return 0;
 
     /* A max of 0 means "not set". */
@@ -1032,6 +1034,15 @@ resize_zone_region (int z)
         edges &= ~(RESIZE_EDGE_TOP | RESIZE_EDGE_BOTTOM);
 
     return edges;
+}
+
+/* Return the edges that get a resize zone. Shaded or undecorated frames have no zones. */
+- (unsigned) resizable_edges
+{
+    if (_shaded || ([self get_xp_frame_class] & XP_FRAME_CLASS_DECOR_MASK) == XP_FRAME_CLASS_DECOR_NONE)
+        return 0;
+
+    return [self allowed_resize_edges];
 }
 
 /* Set the input shape of zone I at R, in frame coordinates. Cut out the title-bar buttons, so that a click on a
@@ -1915,7 +1926,7 @@ resize_zone_region (int z)
 
     if (_movable)
         _atoms[n_atoms++] = atoms.net_wm_action_move;
-    if (_resizable)
+    if ([self allowed_resize_edges] != 0)
         _atoms[n_atoms++] = atoms.net_wm_action_resize;
     if (_frame_attr & XP_FRAME_ATTR_COLLAPSE)
         _atoms[n_atoms++] = atoms.net_wm_action_minimize;
@@ -1966,10 +1977,8 @@ resize_zone_region (int z)
     {
         /* hints[2] = decoration hints */
 
-        if (!(hints[2] & 9)) {
+        if (!(hints[2] & 9))
             _frame_decor = XP_FRAME_CLASS_DECOR_NONE;
-            _user_resizable = NO;
-        }
     }
     if (hints[3] != 0)
     {
