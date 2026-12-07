@@ -199,6 +199,7 @@ enum resize_zone {
 - (void) property_changed:(Atom)atom;
 - (void) update_net_wm_action_property;
 - (void) update_net_frame_extents:(BOOL)force;
++ (void) request_frame_extents:(Window)xwindow_id;
 - (x_list *) window_group;
 - (xp_native_window_id) get_osx_id;
 - (BOOL) is_in_window_menu;

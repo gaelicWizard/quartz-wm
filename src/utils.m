@@ -77,6 +77,37 @@ x_get_property (Window xwindow_id, Atom atom, long *dest,
     return ret;
 }
 
+/* Like x_get_property, but read only the first DEST_SIZE items, in one request. Use it where any client can make
+ * quartz-wm read a property again and again, so that a large property costs no more than a small one.
+ */
+int
+x_get_property_head (Window xwindow_id, Atom atom, long *dest,
+                     unsigned int dest_size, unsigned int min_items)
+{
+    Atom type;
+    int format;
+    unsigned int i;
+    unsigned long nitems, bytes_after;
+    unsigned char *data = NULL;
+    int ret = 0;
+
+    if (XGetWindowProperty (x_dpy, xwindow_id, atom, 0, dest_size, False, AnyPropertyType, &type, &format,
+                            &nitems, &bytes_after, &data) != Success)
+        return 0;
+
+    if (type != None && format == 32 && nitems >= min_items)
+    {
+        for (i = 0; i < MIN (nitems, dest_size); i++)
+            dest[i] = ((unsigned long *) data)[i];
+        ret = i;
+    }
+
+    if (data != NULL)
+        XFree (data);
+
+    return ret;
+}
+
 NSString *
 x_get_string_property (Window xwindow_id, Atom atom)
 {

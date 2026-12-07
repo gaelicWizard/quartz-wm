@@ -184,6 +184,7 @@ struct atoms_struct_t {
     Atom net_close_window;
     Atom net_frame_extents;
     Atom net_moveresize_window;
+    Atom net_request_frame_extents;
     Atom net_wm_action_close;
     Atom net_wm_action_fullscreen;
     Atom net_wm_action_maximize_horz;

@@ -33,6 +33,8 @@
 
 extern int x_get_property (Window xwindow_id, Atom atom, long *dest,
                            unsigned int dest_size, unsigned int min_items);
+extern int x_get_property_head (Window xwindow_id, Atom atom, long *dest,
+                                unsigned int dest_size, unsigned int min_items);
 extern NSString *x_get_string_property (Window xwindow_id, Atom atom);
 
 /* 16 pt title bar icon slot at a backing scale of 2. */

@@ -1949,6 +1949,98 @@ set_net_frame_extents (Window xwindow_id, int top)
     set_net_frame_extents (_id, _frame_title_height);
 }
 
+/* Return nonzero when the property ATOM of XWINDOW_ID holds VALUE among its first 32 items. */
+static int
+property_head_holds (Window xwindow_id, Atom atom, long value)
+{
+    long data[32];
+    int i, n;
+
+    n = x_get_property_head (xwindow_id, atom, data, 32, 0);
+    for (i = 0; i < n; i++)
+    {
+        if (data[i] == value)
+            return 1;
+    }
+
+    return 0;
+}
+
+/* EWMH 4.5: estimate the extents of a window that is not mapped yet. Use the rules of update_frame, so that the
+ * estimate matches the value at manage time.
+ */
+static int
+estimate_title_height (Window xwindow_id)
+{
+    const struct qwm_window_type *table;
+    long motif[4] = { 0, 0, 0, 0 };
+    long types[32], transient_for;
+    int n_types, n_table, transient = 0;
+    int bounding = 0, clip = 0, xws = 0, yws = 0, xbs = 0, ybs = 0;
+    unsigned int wws = 1, hws = 1, wbs = 1, hbs = 1;
+    qwm_window_kind kind;
+    qwm_decor decor;
+
+    x_get_property_head (xwindow_id, atoms.motif_wm_hints, motif, 4, 1);
+    n_types = x_get_property_head (xwindow_id, atoms.net_wm_window_type, types, 32, 0);
+
+    /* update_parent counts a window as transient only for a managed parent. */
+    if (x_get_property_head (xwindow_id, atoms.wm_transient_for, &transient_for, 1, 1) && transient_for != 0)
+    {
+        x_window *parent_w = x_get_window ((Window) transient_for);
+        transient = parent_w != nil && parent_w->_id == (Window) transient_for &&
+                    !parent_w->_removed && !parent_w->_deleted;
+    }
+
+    table = window_type_table (&n_table);
+    kind = qwm_window_kind_for_types (types, n_types, table, n_table, transient);
+    decor = qwm_frame_decor (kind, qwm_motif_hides_title (motif));
+
+    if (decor != QWM_DECOR_NONE && qwm_allows_zoom (kind, qwm_motif_hides_zoom (motif)) &&
+        property_head_holds (xwindow_id, atoms.net_wm_state, atoms.net_wm_state_fullscreen))
+        decor = QWM_DECOR_NONE;
+
+    if (decor != QWM_DECOR_NONE &&
+        XShapeQueryExtents (x_dpy, xwindow_id, &bounding, &xws, &yws, &wws, &hws, &clip, &xbs, &ybs, &wbs, &hbs) &&
+        bounding && (wws == 0 || hws == 0))
+        decor = QWM_DECOR_NONE;
+
+    return frame_titlebar_height (frame_class_for_decor (decor));
+}
+
+/* Answer _NET_REQUEST_FRAME_EXTENTS. Any client can send it, even an untrusted one that cannot change the properties of
+ * other clients. Write only on an unmapped top-level window that can get a frame, and only the estimate.
+ */
++ (void) request_frame_extents:(Window)xwindow_id
+{
+    XWindowAttributes attr;
+    Window root, parent, *children = NULL;
+    unsigned int n_children;
+    x_window *w;
+
+    w = x_get_window (xwindow_id);
+    if (w != nil)
+    {
+        /* Ignore the frame and zone windows of quartz-wm. */
+        if (w->_id == xwindow_id)
+            [w update_net_frame_extents:YES];
+        return;
+    }
+
+    if (!XGetWindowAttributes (x_dpy, xwindow_id, &attr) || attr.class == InputOnly ||
+        attr.override_redirect || attr.map_state != IsUnmapped || xwindow_id == attr.root)
+        return;
+
+    if (!XQueryTree (x_dpy, xwindow_id, &root, &parent, &children, &n_children))
+        return;
+    if (children != NULL)
+        XFree (children);
+    if (parent != attr.root)
+        return;
+
+    set_net_frame_extents (xwindow_id, estimate_title_height (xwindow_id));
+}
+
 - (void) do_net_wm_state_change:(int)mode atom:(Atom)state
 {
     /* _NET_WM_STATE_REMOVE        0    remove/unset property

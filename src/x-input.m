@@ -679,9 +679,19 @@ x_event_property_notify (XPropertyEvent *e)
 }
 
 static void x_event_client_message (XClientMessageEvent *e) {
-    x_window *w = x_get_window(e->window);
+    x_window *w;
 
-    if (w == nil || e->format != 32)
+    if (e->format != 32)
+        return;
+
+    /* EWMH 4.5: the client asks before it maps the window, so quartz-wm does not manage it yet. */
+    if (e->message_type == atoms.net_request_frame_extents) {
+        [x_window request_frame_extents:e->window];
+        return;
+    }
+
+    w = x_get_window(e->window);
+    if (w == nil)
         return;
 
     if(e->message_type == atoms.wm_change_state) {
