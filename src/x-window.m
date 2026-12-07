@@ -61,6 +61,7 @@
 - (xp_frame_class) get_xp_frame_class;
 - (void) map_unmap_client;
 - (BOOL) is_maximized;
+- (void) relink_transients:(x_list *)children;
 - (void) do_maximize;
 - (void) do_fullscreen:(BOOL)flag;
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock with_animation:(BOOL)anim;
@@ -2160,6 +2161,31 @@ estimate_title_height (Window xwindow_id)
     }
 }
 
+/* reparent_out drops the transient links. Find them again, because WM_TRANSIENT_FOR did not change. CHILDREN holds
+ * a reference to each window. This function releases it and frees the list.
+ */
+- (void) relink_transients:(x_list *)children
+{
+    x_list *node;
+
+    _transient_for_id = 0;
+    [self update_parent];
+
+    for (node = children; node != NULL; node = node->next)
+    {
+        x_window *child = node->data;
+
+        if (!child->_removed && !child->_deleted)
+        {
+            child->_transient_for_id = 0;
+            [child update_parent];
+        }
+        [child release];
+    }
+
+    x_list_free (children);
+}
+
 - (void) update_frame
 {
     int old_level = _level;
@@ -2216,16 +2242,25 @@ estimate_title_height (Window xwindow_id)
             BOOL need_resize_frame = (_pending_frame_change || _queued_frame_change);
             X11Rect new_frame_size;
 
+            x_list *transients, *node;
+
             if(_queued_frame_change)
                 new_frame_size = _queued_frame;
             else if(_pending_frame_change)
                 new_frame_size = _pending_frame;
+
+            /* reparent_out frees the list. */
+            transients = x_list_copy(_transients);
+            for(node = transients; node; node = node->next)
+                [(x_window *) node->data retain];
 
             [self reparent_out];
             [self reparent_in];
 
             if(need_resize_frame)
                 [self resize_frame:new_frame_size force:YES];
+
+            [self relink_transients:transients];
 
             [self map_unmap_client];
             if(_reparented)
@@ -2264,7 +2299,8 @@ estimate_title_height (Window xwindow_id)
         /* Set our local state */
         _transient_for_id = wm_transient_for;
         if(_transient_for_id == 0 ||
-           (_transient_for = x_get_window(_transient_for_id)) == NULL) {
+           (_transient_for = x_get_window(_transient_for_id)) == NULL ||
+           _transient_for->_removed || _transient_for->_deleted) {
 
             /* Not transient */
             _transient_for_id = 0;
