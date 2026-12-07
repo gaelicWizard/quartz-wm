@@ -37,6 +37,11 @@ extern int x_get_property_head (Window xwindow_id, Atom atom, long *dest,
                                 unsigned int dest_size, unsigned int min_items);
 extern NSString *x_get_string_property (Window xwindow_id, Atom atom);
 
+/* Copy a STRING-like property of fewer than SIZE bytes into BUF, with a final NUL. Return the byte count, or -1 for
+ * a missing, longer or non-8-bit property.
+ */
+extern int x_get_text_property_head (Window xwindow_id, Atom atom, char *buf, size_t size);
+
 /* 16 pt title bar icon slot at a backing scale of 2. */
 #define QWM_TITLE_ICON_PIXELS 32
 

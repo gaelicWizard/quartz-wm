@@ -30,6 +30,7 @@
 #import "x-window.h"
 #include "frame.h"
 #include "utils.h"
+#import "client-process.h"
 
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
@@ -596,6 +597,13 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Update wm_protocols */
     [self update_wm_protocols];
+
+    /* An adopted window existed before this quartz-wm, and its process can differ from the one that created it. */
+    if (!flag)
+    {
+        _client_pid = qwm_client_pid (_id);
+        _client_pid_start = qwm_process_start (_client_pid);
+    }
 
     /* Setup our look */
     _frame_attr = 0;

@@ -41,12 +41,14 @@
 #include <X11/keysym.h>
 #include <X11/extensions/applewm.h>
 #include <X11/extensions/Xinerama.h>
+#include <X11/extensions/XRes.h>
 
 Display *x_dpy;
 unsigned int x_meta_mod;
 int x_shape_event_base, x_shape_error_base;
 int x_apple_wm_event_base, x_apple_wm_error_base;
 int x_xinerama_event_base, x_xinerama_error_base;
+BOOL xres_client_ids;
 
 struct atoms_struct_t atoms;
 
@@ -254,6 +256,7 @@ x_init (void)
     int i;
     int AppleWMMajorVersion = 0, AppleWMMinorVersion = 0, AppleWMPatchVersion = 0;
     Bool have_applewm_version;
+    int xres_event_base, xres_error_base, xres_major = 0, xres_minor = 0;
     x_list *node;
     unsigned applewm_mask;
 
@@ -292,6 +295,7 @@ x_init (void)
     atoms.net_wm_icon = XInternAtom (x_dpy, "_NET_WM_ICON", False);
     atoms.net_wm_moveresize = XInternAtom (x_dpy, "_NET_WM_MOVERESIZE", False);
     atoms.net_wm_name = XInternAtom (x_dpy, "_NET_WM_NAME", False);
+    atoms.net_wm_pid = XInternAtom (x_dpy, "_NET_WM_PID", False);
     atoms.net_wm_ping = XInternAtom (x_dpy, "_NET_WM_PING", False);
     atoms.net_wm_state = XInternAtom (x_dpy, "_NET_WM_STATE", False);
     atoms.net_wm_state_fullscreen = XInternAtom (x_dpy, "_NET_WM_STATE_FULLSCREEN", False);
@@ -324,6 +328,7 @@ x_init (void)
     atoms.text = XInternAtom (x_dpy, "TEXT", False);
     atoms.utf8_string = XInternAtom (x_dpy, "UTF8_STRING", False);
     atoms.wm_change_state = XInternAtom (x_dpy, "WM_CHANGE_STATE", False);
+    atoms.wm_client_machine = XInternAtom (x_dpy, "WM_CLIENT_MACHINE", False);
     atoms.wm_colormap_windows = XInternAtom (x_dpy, "WM_COLORMAP_WINDOWS", False);
     atoms.wm_delete_window = XInternAtom (x_dpy, "WM_DELETE_WINDOW", False);
     atoms.wm_hints = XInternAtom (x_dpy, "WM_HINTS", False);
@@ -350,6 +355,11 @@ x_init (void)
 
     XineramaQueryExtension (x_dpy, &x_xinerama_event_base,
                             &x_xinerama_error_base);
+
+    /* Without X-Resource 1.2, quartz-wm cannot get the PID of a client connection. */
+    xres_client_ids = XResQueryExtension (x_dpy, &xres_event_base, &xres_error_base)
+                      && XResQueryVersion (x_dpy, &xres_major, &xres_minor)
+                      && (xres_major > 1 || (xres_major == 1 && xres_minor >= 2));
 
     x_update_meta_modifier ();
 
@@ -1116,6 +1126,8 @@ const char *str_for_atom(Atom atom) {
         return "UTF8_STRING";
     if(atom == atoms.wm_change_state)
         return "WM_CHANGE_STATE";
+    if(atom == atoms.wm_client_machine)
+        return "WM_CLIENT_MACHINE";
     if(atom == atoms.wm_colormap_windows)
         return "WM_COLORMAP_WINDOWS";
     if(atom == atoms.wm_delete_window)
@@ -1176,6 +1188,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_MOVERESIZE";
     if(atom == atoms.net_wm_name)
         return "_NET_WM_NAME";
+    if(atom == atoms.net_wm_pid)
+        return "_NET_WM_PID";
     if(atom == atoms.net_wm_ping)
         return "_NET_WM_PING";
     if(atom == atoms.net_wm_state)

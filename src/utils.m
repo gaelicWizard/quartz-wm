@@ -108,6 +108,36 @@ x_get_property_head (Window xwindow_id, Atom atom, long *dest,
     return ret;
 }
 
+int
+x_get_text_property_head (Window xwindow_id, Atom atom, char *buf, size_t size)
+{
+    Atom type;
+    int format;
+    unsigned long nitems, bytes_after;
+    unsigned char *data = NULL;
+    int ret = -1;
+
+    if (size == 0)
+        return -1;
+
+    /* One request covering SIZE - 1 bytes, so a client cannot make quartz-wm read more. */
+    if (XGetWindowProperty (x_dpy, xwindow_id, atom, 0, (long) ((size + 2) / 4), False, AnyPropertyType, &type, &format,
+                            &nitems, &bytes_after, &data) != Success)
+        return -1;
+
+    if (type != None && data != NULL && format == 8 && bytes_after == 0 && nitems < size)
+    {
+        memcpy (buf, data, nitems);
+        buf[nitems] = '\0';
+        ret = (int) nitems;
+    }
+
+    if (data != NULL)
+        XFree (data);
+
+    return ret;
+}
+
 NSString *
 x_get_string_property (Window xwindow_id, Atom atom)
 {

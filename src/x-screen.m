@@ -75,6 +75,7 @@ static const char *net_wm_supported[] = {
     "_NET_WM_ALLOWED_ACTIONS",
     "_NET_WM_MOVERESIZE",
     "_NET_WM_NAME",
+    "_NET_WM_PID",
     "_NET_WM_PING",
     "_NET_WM_STATE",
     "_NET_WM_STATE_FULLSCREEN",

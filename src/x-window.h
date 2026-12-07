@@ -118,6 +118,10 @@ enum resize_zone {
     Time _ping_time;
     unsigned _ping_serial;      /* counts pings, so a timer can tell its own ping from a later one */
 
+    /* The PID of the client connection and its start time, both from manage time. A start time of 0 is unknown. */
+    pid_t _client_pid;
+    uint64_t _client_pid_start;
+
 @private
     unsigned _set_shape :1;
     unsigned _decorated :1;

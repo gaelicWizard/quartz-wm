@@ -155,6 +155,8 @@ extern unsigned int x_meta_mod;
 extern int x_shape_event_base, x_shape_error_base;
 extern int x_apple_wm_event_base, x_apple_wm_error_base;
 extern int x_xinerama_event_base, x_xinerama_error_base;
+/* The server gives the PID of a client connection (X-Resource 1.2). */
+extern BOOL xres_client_ids;
 extern BOOL prefs_reload;
 
 /* from x-input.m */
@@ -199,6 +201,7 @@ struct atoms_struct_t {
     Atom net_wm_icon;
     Atom net_wm_moveresize;
     Atom net_wm_name;
+    Atom net_wm_pid;
     Atom net_wm_ping;
     Atom net_wm_state;
     Atom net_wm_state_fullscreen;
@@ -231,6 +234,7 @@ struct atoms_struct_t {
     Atom text;
     Atom utf8_string;
     Atom wm_change_state;
+    Atom wm_client_machine;
     Atom wm_colormap_windows;
     Atom wm_delete_window;
     Atom wm_hints;

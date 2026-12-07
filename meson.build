@@ -34,6 +34,8 @@ quartzwm_deps = [
     dependency('xinerama'),
     dependency('xrandr'),
     xproto_dep,
+    # XResQueryClientIds, for the PID of a client connection, is new in libXRes 1.2.
+    dependency('xres', version: '>= 1.2.0'),
 ]
 
 # AppKit is needed for the Cocoa run loop and NSUserDefaults integration.
