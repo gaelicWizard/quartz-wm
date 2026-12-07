@@ -124,6 +124,55 @@ end_drag (void)
     pointer_state.drag_id = None;
 }
 
+static void
+begin_move (x_window *w)
+{
+    pointer_state.offset.x = w->_current_frame.x - pointer_state.down_location.x;
+    pointer_state.offset.y = w->_current_frame.y - pointer_state.down_location.y;
+    pointer_state.drag_id = w->_id;
+    pointer_state.drag_osx_id = [w get_osx_id];
+    pointer_state.dragging = YES;
+}
+
+static void
+begin_resize (x_window *w, unsigned edges)
+{
+    pointer_state.resize_start = [w intended_frame];
+    pointer_state.resize_edges = edges;
+    pointer_state.drag_id = w->_id;
+    pointer_state.resizing = YES;
+}
+
+static void
+move_step (x_window *w, X11Point p)
+{
+    X11Rect r;
+
+    r = X11RectMake(p.x + pointer_state.offset.x, p.y + pointer_state.offset.y,
+                    w->_current_frame.width, w->_current_frame.height);
+    r = [w->_screen validate_window_position:r titlebar_height:w->_frame_title_height];
+    /* The native window id can be unknown until the server sets its property. */
+    if (pointer_state.drag_osx_id == XP_NULL_NATIVE_WINDOW_ID)
+        pointer_state.drag_osx_id = [w get_osx_id];
+#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
+    qwm_dock_drag_begin(pointer_state.drag_osx_id);
+#endif
+    [w resize_frame:r];
+}
+
+static void
+resize_step (x_window *w, X11Point p)
+{
+    X11Rect r;
+
+    r = [w user_resize_rect:pointer_state.resize_start
+                      edges:pointer_state.resize_edges
+                      delta:X11PointMake(p.x - pointer_state.down_location.x,
+                                         p.y - pointer_state.down_location.y)];
+    [w resize_frame:r];
+    [w set_resizing_title:r];
+}
+
 static void *
 list_next (x_list *lst, void *item)
 {
@@ -327,7 +376,6 @@ x_event_motion_notify (XMotionEvent *e)
         if (e->window == pointer_state.down_id)
         {
             X11Point p, wp;
-            X11Rect r;
             unsigned int old_attrs = w->_frame_attr, attrs;
 
             Window tem_w;
@@ -353,27 +401,11 @@ x_event_motion_notify (XMotionEvent *e)
 
             if (pointer_state.dragging)
             {
-            do_drag:
-                r = X11RectMake(p.x + pointer_state.offset.x, p.y + pointer_state.offset.y,
-                                w->_current_frame.width, w->_current_frame.height);
-                r = [w->_screen validate_window_position:r titlebar_height:w->_frame_title_height];
-                /* The native window id can be unknown until the server sets its property. */
-                if (pointer_state.drag_osx_id == XP_NULL_NATIVE_WINDOW_ID)
-                    pointer_state.drag_osx_id = [w get_osx_id];
-#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
-                qwm_dock_drag_begin(pointer_state.drag_osx_id);
-#endif
-                [w resize_frame:r];
+                move_step (w, p);
             }
             else if (pointer_state.resizing)
             {
-            do_resize:
-                r = [w user_resize_rect:pointer_state.resize_start
-                                  edges:pointer_state.resize_edges
-                                  delta:X11PointMake(p.x - pointer_state.down_location.x,
-                                                     p.y - pointer_state.down_location.y)];
-                [w resize_frame:r];
-                [w set_resizing_title:r];
+                resize_step (w, p);
             }
             else if (pointer_state.clicking)
             {
@@ -404,22 +436,15 @@ x_event_motion_notify (XMotionEvent *e)
 
                     if (edges != 0)
                     {
-                        pointer_state.resize_start = [w intended_frame];
-                        pointer_state.resize_edges = edges;
-                        pointer_state.drag_id = w->_id;
-                        pointer_state.resizing = YES;
-                        goto do_resize;
+                        begin_resize (w, edges);
+                        resize_step (w, p);
                     }
                     /* A title-bar press next to a top zone can pass over the zone before it starts the move. */
                     else if (e->window == w->_frame_id && w->_movable
                              && (e->subwindow == None || [w resize_edges_for_window:e->subwindow] != 0))
                     {
-                        pointer_state.offset.x = w->_current_frame.x - pointer_state.down_location.x;
-                        pointer_state.offset.y = w->_current_frame.y - pointer_state.down_location.y;
-                        pointer_state.drag_id = w->_id;
-                        pointer_state.drag_osx_id = [w get_osx_id];
-                        pointer_state.dragging = YES;
-                        goto do_drag;
+                        begin_move (w);
+                        move_step (w, p);
                     }
                 }
             }
