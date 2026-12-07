@@ -86,6 +86,10 @@ will wait this many seconds before attempting to shutdown.  If another window
 is created in that time, quartz-wm will not shutdown.
 .It defaults write __bundle_id_prefix__.X11 wm_show_shortcut -bool true
 Show each window's key equivalent, if it has one, in its title bar.
+.It defaults write __bundle_id_prefix__.X11 wm_ping_timeout -int 5
+quartz-wm sends a _NET_WM_PING with each close request. If the application
+does not answer in this many seconds, the title bar and the Window menu show
+(Not Responding). 0 turns this off. The largest value is 60.
 .El
 .Sh LOGGING
 .Pp

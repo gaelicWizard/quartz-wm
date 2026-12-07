@@ -75,6 +75,7 @@ static const char *net_wm_supported[] = {
     "_NET_WM_ALLOWED_ACTIONS",
     "_NET_WM_MOVERESIZE",
     "_NET_WM_NAME",
+    "_NET_WM_PING",
     "_NET_WM_STATE",
     "_NET_WM_STATE_FULLSCREEN",
     "_NET_WM_STATE_HIDDEN",
@@ -596,6 +597,7 @@ window_level_less (const void *a, const void *b)
         _stacking_list = x_list_remove (_stacking_list, w);
 
         w->_removed = YES;
+        [w cancel_ping];
         [w reparent_out];
 
         if (w->_focused)

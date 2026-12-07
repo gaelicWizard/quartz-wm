@@ -110,6 +110,14 @@ enum resize_zone {
     unsigned _icon_from_net_wm :1;
     Pixmap _icon_pixmap_id, _icon_mask_id;
 
+    /* _NET_WM_PING state. _ping_user is set when direct user input asked for the close. */
+    unsigned _does_net_wm_ping :1;
+    unsigned _ping_pending :1;
+    unsigned _not_responding :1;
+    unsigned _ping_user :1;
+    Time _ping_time;
+    unsigned _ping_serial;      /* counts pings, so a timer can tell its own ping from a later one */
+
 @private
     unsigned _set_shape :1;
     unsigned _decorated :1;
@@ -222,7 +230,10 @@ enum resize_zone {
 - (unsigned) client_resize_edges:(unsigned)edges;
 - (XID) resize_cursor_for_edges:(unsigned)edges;
 - (unsigned) resize_edges_for_window:(Window)xwindow_id;
-- (void) do_close:(Time)timestamp;
+- (void) do_close:(Time)timestamp user:(BOOL)user;
++ (void) ping_reply:(Window)xid time:(Time)timestamp;
+- (void) cancel_ping;
+- (NSString *) menu_title;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;
 - (void) do_uncollapse;

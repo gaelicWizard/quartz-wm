@@ -507,7 +507,7 @@ x_event_button (XButtonEvent *e)
                     attrs &= pointer_state.down_attrs;
 
                     if (attrs & XP_FRAME_ATTR_CLOSE_BOX)
-                        [w do_close:e->time];
+                        [w do_close:e->time user:YES];
                     else if (attrs & XP_FRAME_ATTR_COLLAPSE)
                         [w do_collapse];
                     else if (attrs & XP_FRAME_ATTR_ZOOM)
@@ -690,6 +690,13 @@ static void x_event_client_message (XClientMessageEvent *e) {
         return;
     }
 
+    /* EWMH 6.1: the client sends the ping back to the root. */
+    if (e->message_type == atoms.wm_protocols && (Atom) e->data.l[0] == atoms.net_wm_ping
+        && x_get_screen_with_root (e->window) != nil) {
+        [x_window ping_reply:(Window) (uint32_t) e->data.l[2] time:(Time) (uint32_t) e->data.l[1]];
+        return;
+    }
+
     w = x_get_window(e->window);
     if (w == nil)
         return;
@@ -700,7 +707,8 @@ static void x_event_client_message (XClientMessageEvent *e) {
     } else if(e->message_type == atoms.net_active_window) {
         [w focus:x_current_timestamp ()];
     } else if(e->message_type == atoms.net_close_window) {
-        [w do_close:x_current_timestamp ()];
+        /* EWMH 4.1: data.l[0] is the timestamp of the request. Any client can send it. */
+        [w do_close:(Time) (uint32_t) e->data.l[0] user:NO];
     } else if(e->message_type == atoms.net_wm_moveresize) {
         start_client_drag (w, e);
     } else if(e->message_type == atoms.net_moveresize_window) {
@@ -1021,7 +1029,7 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
                     else if (e->kind == AppleWMZoomWindow)
                         [w do_zoom];
                     else if (e->kind == AppleWMCloseWindow)
-                        [w do_close:e->time];
+                        [w do_close:e->time user:YES];
                     else if (e->kind == AppleWMHideWindow)
                         [w do_hide];
                 }

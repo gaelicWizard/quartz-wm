@@ -68,6 +68,7 @@ BOOL window_shading = NO;
 BOOL rootless = YES;
 BOOL auto_quit = NO;
 int auto_quit_timeout = 3;   /* Seconds to wait before auto-quiting */
+int ping_timeout = 5;        /* Seconds to wait for a _NET_WM_PING reply, 0 for no ping */
 BOOL minimize_on_double_click = YES;
 BOOL show_shortcut = NO;
 BOOL enable_key_equivalents = YES; /* quartz-wm doesn't use this per
@@ -291,6 +292,7 @@ x_init (void)
     atoms.net_wm_icon = XInternAtom (x_dpy, "_NET_WM_ICON", False);
     atoms.net_wm_moveresize = XInternAtom (x_dpy, "_NET_WM_MOVERESIZE", False);
     atoms.net_wm_name = XInternAtom (x_dpy, "_NET_WM_NAME", False);
+    atoms.net_wm_ping = XInternAtom (x_dpy, "_NET_WM_PING", False);
     atoms.net_wm_state = XInternAtom (x_dpy, "_NET_WM_STATE", False);
     atoms.net_wm_state_fullscreen = XInternAtom (x_dpy, "_NET_WM_STATE_FULLSCREEN", False);
     atoms.net_wm_state_hidden = XInternAtom (x_dpy, "_NET_WM_STATE_HIDDEN", False);
@@ -476,10 +478,11 @@ x_update_window_menu (void)
         for (i = 0, node = window_menu; node != NULL; node = node->next)
         {
             x_window *w = node->data;
+            NSString *title = [w menu_title];
 
-            if (w->_title != nil)
+            if (title != nil)
             {
-                items[i] = [w->_title UTF8String];
+                items[i] = [title UTF8String];
                 shortcuts[i] = w->_shortcut_index;
                 i++;
             }
@@ -939,6 +942,11 @@ static inline void prefs_read(void) {
     rootless            = prefs_get_bool (CFSTR (PREFS_ROOTLESS), rootless);
     auto_quit           = prefs_get_bool (CFSTR (PREFS_AUTO_QUIT), auto_quit);
     auto_quit_timeout   = prefs_get_int (CFSTR (PREFS_AUTO_QUIT_TIMEOUT), auto_quit_timeout);
+    ping_timeout        = prefs_get_int (CFSTR (PREFS_PING_TIMEOUT), ping_timeout);
+    if (ping_timeout < 0)
+        ping_timeout = 0;
+    else if (ping_timeout > 60)
+        ping_timeout = 60;
     minimize_on_double_click = prefs_get_bool (CFSTR(PREFS_MINIMIZE_ON_DOUBLE_CLICK), minimize_on_double_click);
     show_shortcut       = prefs_get_bool (CFSTR (PREFS_SHOW_SHORTCUT), show_shortcut);
     enable_key_equivalents = prefs_get_bool (CFSTR (PREFS_ENABLE_KEY_EQUIVALENTS), enable_key_equivalents);
@@ -963,6 +971,17 @@ static void signal_handler_cb(CFRunLoopObserverRef observer __unused,
             s = s_node->data;
             for(w_node = s->_window_list; w_node != NULL; w_node = w_node->next) {
                 w = w_node->data;
+                if (ping_timeout == 0)
+                {
+                    BOOL was_not_responding = w->_not_responding;
+
+                    [w cancel_ping];
+                    if (was_not_responding)
+                    {
+                        [w decorate];
+                        x_update_window_in_menu (w);
+                    }
+                }
                 if(w->_shadable) {
                     if(!window_shading)
                         [w do_unshade:CurrentTime];
@@ -1157,6 +1176,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_MOVERESIZE";
     if(atom == atoms.net_wm_name)
         return "_NET_WM_NAME";
+    if(atom == atoms.net_wm_ping)
+        return "_NET_WM_PING";
     if(atom == atoms.net_wm_state)
         return "_NET_WM_STATE";
     if(atom == atoms.net_wm_state_fullscreen)

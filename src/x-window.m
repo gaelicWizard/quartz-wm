@@ -1421,20 +1421,38 @@ resize_zone_region (int z)
     [self decorate];
 }
 
+/* The mark goes in front, because draw_frame and a narrow title bar cut the end of a long title. */
+static NSString *
+not_responding_title (NSString *title)
+{
+    NSString *s = [@"(Not Responding) " stringByAppendingString:title];
+
+    return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
 - (NSString *) title
 {
-    NSString *resizing;
+    NSString *resizing, *base;
 
     resizing = _resizing_title ? [self resizing_title] : nil;
 
     if (_title != nil && resizing != nil)
-        return [NSString stringWithFormat:@"%@ - %@", _title, resizing];
+        base = [NSString stringWithFormat:@"%@ - %@", _title, resizing];
     else if (_title != nil)
-        return _title;
+        base = _title;
     else if (resizing != nil)
-        return resizing;
+        base = resizing;
     else
-        return @"";
+        base = @"";
+
+    return _not_responding ? not_responding_title (base) : base;
+}
+
+- (NSString *) menu_title
+{
+    if (_title == nil || !_not_responding)
+        return _title;
+    return not_responding_title (_title);
 }
 
 - (void) update_wm_name
@@ -1492,9 +1510,11 @@ resize_zone_region (int z)
 {
     Atom *protocols;
     int n, i;
+    BOOL did_ping = _does_net_wm_ping;
 
     _does_wm_take_focus = NO;
     _does_wm_delete_window = NO;
+    _does_net_wm_ping = NO;
 
     if (XGetWMProtocols (x_dpy, _id, &protocols, &n) != 0)
     {
@@ -1504,9 +1524,15 @@ resize_zone_region (int z)
                 _does_wm_take_focus = YES;
             else if (protocols[i] == atoms.wm_delete_window)
                 _does_wm_delete_window = YES;
+            else if (protocols[i] == atoms.net_wm_ping)
+                _does_net_wm_ping = YES;
         }
         XFree (protocols);
     }
+
+    /* A client that drops the protocol never answers the pending ping. */
+    if (did_ping && !_does_net_wm_ping && _ping_pending)
+        [self ping_answered];
 }
 
 - (void) update_wm_hints
@@ -2746,6 +2772,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     {
         XEvent e;
 
+        memset (&e, 0, sizeof e);
         e.xclient.type = ClientMessage;
         e.xclient.window = _id;
         e.xclient.message_type = atoms.wm_protocols;
@@ -2933,14 +2960,135 @@ adjust_frame_height (size_t height, int delta, int min_height)
     _client_unmapped = unmapped;
 }
 
-- (void) do_close:(Time)timestamp
+- (void) send_ping:(Time)timestamp user:(BOOL)user
+{
+    XEvent e;
+
+    memset (&e, 0, sizeof e);
+    e.xclient.type = ClientMessage;
+    e.xclient.window = _id;
+    e.xclient.message_type = atoms.wm_protocols;
+    e.xclient.format = 32;
+    e.xclient.data.l[0] = atoms.net_wm_ping;
+    e.xclient.data.l[1] = timestamp;
+    e.xclient.data.l[2] = _id;
+
+    XSendEvent (x_dpy, _id, False, NoEventMask, &e);
+
+    _ping_pending = YES;
+    _ping_time = timestamp;
+    _ping_user = user;
+    _ping_serial++;
+
+    /* The perform request retains the window until it runs or cancel_ping cancels it. */
+    [self performSelector:@selector(ping_timed_out) withObject:nil afterDelay:ping_timeout];
+
+    DB("w:%lx ping time:%lu", _id, (unsigned long) timestamp);
+}
+
+- (void) ping_timed_out
+{
+    unsigned serial = _ping_serial;
+
+    /* The perform request still holds the window here. */
+    if (_removed || !_ping_pending)
+        return;
+
+    /* x_input_run can remove and release the window. */
+    [self retain];
+
+    /* The run loop does not order this timer and the X socket. Read a reply that already waits first. A queued close
+     * can then send a new ping, which has its own timer.
+     */
+    x_input_run ();
+
+    if (!_removed && _ping_pending && _ping_serial == serial)
+    {
+        _not_responding = YES;
+        [self decorate];
+        x_update_window_in_menu (self);
+
+        DB("w:%lx does not respond", _id);
+
+        /* The requests above can leave events in the Xlib queue, where the socket source does not see them. */
+        x_input_run ();
+    }
+
+    [self release];
+}
+
+- (void) ping_answered
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(ping_timed_out) object:nil];
+    _ping_pending = NO;
+    _ping_user = NO;
+
+    if (_not_responding && !_removed)
+    {
+        _not_responding = NO;
+        [self decorate];
+        x_update_window_in_menu (self);
+        DB("w:%lx responds again", _id);
+    }
+}
+
+- (void) cancel_ping
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(ping_timed_out) object:nil];
+    _ping_pending = NO;
+    _ping_user = NO;
+    _not_responding = NO;
+}
+
+/* A reply only clears the state of a pending ping, so a forged reply cannot start any action. */
++ (void) ping_reply:(Window)xid time:(Time)timestamp
+{
+    x_list *node, *wnode;
+    x_window *w, *match;
+
+    if (xid != None)
+    {
+        w = x_get_window (xid);
+        if (w != nil && w->_id == xid && w->_ping_pending && (uint32_t) w->_ping_time == (uint32_t) timestamp)
+            [w ping_answered];
+        return;
+    }
+
+    /* EWMH 6.1: older clients do not keep data.l[2]. Match the timestamp, but only if one window fits. */
+    match = nil;
+    for (node = screen_list; node != NULL; node = node->next)
+    {
+        x_screen *s = node->data;
+
+        for (wnode = s->_window_list; wnode != NULL; wnode = wnode->next)
+        {
+            w = wnode->data;
+            /* Xlib sign-extends a 32-bit client message value, but not the time of an event. */
+            if (w->_ping_pending && (uint32_t) w->_ping_time == (uint32_t) timestamp)
+            {
+                if (match != nil)
+                    return;
+                match = w;
+            }
+        }
+    }
+
+    if (match != nil)
+        [match ping_answered];
+}
+
+- (void) do_close:(Time)timestamp user:(BOOL)user
 {
     TRACE ();
+
+    if (timestamp == CurrentTime)
+        timestamp = x_current_timestamp ();
 
     if (_does_wm_delete_window)
     {
         XEvent e;
 
+        memset (&e, 0, sizeof e);
         e.xclient.type = ClientMessage;
         e.xclient.window = _id;
         e.xclient.message_type = atoms.wm_protocols;
@@ -2949,6 +3097,17 @@ adjust_frame_height (size_t height, int delta, int min_height)
         e.xclient.data.l[1] = timestamp;
 
         XSendEvent (x_dpy, _id, False, 0, &e);
+
+        /* ICCCM 4.2.8.1 allows a second WM_DELETE_WINDOW. It does not start the timer again. */
+        if (_ping_pending)
+        {
+            if (user)
+                _ping_user = YES;
+        }
+        else if (_does_net_wm_ping && ping_timeout > 0)
+        {
+            [self send_ping:timestamp user:user];
+        }
     }
     else
     {
