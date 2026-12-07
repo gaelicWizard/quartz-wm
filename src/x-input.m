@@ -478,6 +478,8 @@ static void x_event_client_message (XClientMessageEvent *e) {
         [w focus:x_current_timestamp ()];
     } else if(e->message_type == atoms.net_close_window) {
         [w do_close:x_current_timestamp ()];
+    } else if(e->message_type == atoms.net_moveresize_window) {
+        [w do_net_moveresize:e->data.l[0] x:e->data.l[1] y:e->data.l[2] width:e->data.l[3] height:e->data.l[4]];
     } else if(e->message_type == atoms.net_wm_state) {
         if (e->data.l[1] != 0)
             [w do_net_wm_state_change:e->data.l[0] atom:e->data.l[1]];

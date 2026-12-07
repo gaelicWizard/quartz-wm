@@ -276,6 +276,7 @@ x_init (void)
     atoms.native_window_id = XInternAtom (x_dpy, "_NATIVE_WINDOW_ID", False);
     atoms.net_active_window = XInternAtom (x_dpy, "_NET_ACTIVE_WINDOW", False);
     atoms.net_close_window = XInternAtom (x_dpy, "_NET_CLOSE_WINDOW", False);
+    atoms.net_moveresize_window = XInternAtom (x_dpy, "_NET_MOVERESIZE_WINDOW", False);
     atoms.net_wm_action_close = XInternAtom (x_dpy, "_NET_WM_ACTION_CLOSE", False);
     atoms.net_wm_action_fullscreen = XInternAtom (x_dpy, "_NET_WM_ACTION_FULLSCREEN", False);
     atoms.net_wm_action_maximize_horz = XInternAtom (x_dpy, "_NET_WM_ACTION_MAXIMIZE_HORZ", False);
@@ -1121,6 +1122,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_ACTIVE_WINDOW";
     if(atom == atoms.net_close_window)
         return "_NET_CLOSE_WINDOW";
+    if(atom == atoms.net_moveresize_window)
+        return "_NET_MOVERESIZE_WINDOW";
     if(atom == atoms.net_wm_action_close)
         return "_NET_WM_ACTION_CLOSE";
     if(atom == atoms.net_wm_action_fullscreen)

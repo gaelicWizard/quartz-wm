@@ -76,6 +76,8 @@
                       from_user:(BOOL)uflag constrain:(BOOL)cflag;
 - (X11Rect) frame_inner_rect:(X11Rect)or;
 - (X11Rect) client_rect:(X11Rect)or;
+- (X11Rect) client_rect:(X11Rect)or gravity:(int)gravity;
+- (X11Rect) construct_frame_from_winrect:(X11Rect)winrect gravity:(int)gravity;
 @end
 
 static const char *gravity_type(int gravity) {
@@ -447,11 +449,18 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     return _frame_behavior | _frame_decor;
 }
 
+- (int) win_gravity {
+    return (_size_hints.flags & PWinGravity) ? _size_hints.win_gravity : NorthWestGravity;
+}
+
 /* Given the x/y/w/h from a ConfigureRequest, what is our frame's
  * rect considering the current gravity?
  */
 - (X11Rect)construct_frame_from_winrect:(X11Rect) winrect {
-    int gravity = (_size_hints.flags & PWinGravity) ? _size_hints.win_gravity : NorthWestGravity;
+    return [self construct_frame_from_winrect:winrect gravity:[self win_gravity]];
+}
+
+- (X11Rect) construct_frame_from_winrect:(X11Rect)winrect gravity:(int)gravity {
     int x = winrect.x;
     int y = winrect.y;
     int x_pad_r = 0; // _frame_border_width
@@ -499,7 +508,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     }
 
     DB("Window %lx gravity: %s %d,%d %dx%d -> %d,%d %dx%d",
-       (unsigned long)_id, gravity_type(_size_hints.win_gravity),
+       (unsigned long)_id, gravity_type(gravity),
        (int)winrect.x, (int)winrect.y, (int)winrect.width, (int)winrect.height,
        x, y, (int)winrect.width + x_pad_l + x_pad_r, (int)winrect.height + y_pad_t + y_pad_b);
 
@@ -794,6 +803,56 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     }
 }
 
+/* _NET_MOVERESIZE_WINDOW flags: the gravity, and the values that the message sets */
+#define NET_MOVERESIZE_GRAVITY_MASK 0xff
+#define NET_MOVERESIZE_X            (1 << 8)
+#define NET_MOVERESIZE_Y            (1 << 9)
+#define NET_MOVERESIZE_WIDTH        (1 << 10)
+#define NET_MOVERESIZE_HEIGHT       (1 << 11)
+
+/* EWMH _NET_MOVERESIZE_WINDOW: a ConfigureRequest from a pager, with its own gravity. The flags select the values to
+ * change. The others keep their current value for that gravity.
+ */
+- (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height {
+    int gravity = flags & NET_MOVERESIZE_GRAVITY_MASK;
+    X11Rect r;
+
+    TRACE ();
+
+    if (_minimized)
+        return;
+    if (gravity == 0)
+        gravity = [self win_gravity];
+
+    r = _reparented ? [self client_rect:_current_frame gravity:gravity]
+                    : X11RectMake(_xattr.x, _xattr.y, _xattr.width, _xattr.height);
+    if (flags & NET_MOVERESIZE_X)
+        r.x = x;
+    if (flags & NET_MOVERESIZE_Y)
+        r.y = y;
+    if (flags & NET_MOVERESIZE_WIDTH)
+        r.width = width;
+    if (flags & NET_MOVERESIZE_HEIGHT)
+        r.height = height;
+
+    if (!_reparented) {
+        [self resize_client:r];
+        return;
+    }
+
+    _needs_configure_notify = YES;
+    r = [self validate_frame_rect:[self construct_frame_from_winrect:r gravity:gravity]];
+    if (_frame_id)
+        [self resize_frame:r];
+    else
+        _frame_height = r.height;
+
+    if (_needs_configure_notify) {
+        [self send_configure];
+        _needs_configure_notify = NO;
+    }
+}
+
 - (X11Rect) frame_outer_rect {
     return X11RectMake (0, 0, _current_frame.width, _current_frame.height);
 }
@@ -811,7 +870,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
  * frame given the current gravity.
  */
 - (X11Rect) client_rect:(X11Rect)or {
-    int gravity = (_size_hints.flags & PWinGravity) ? _size_hints.win_gravity : NorthWestGravity;
+    return [self client_rect:or gravity:[self win_gravity]];
+}
+
+- (X11Rect) client_rect:(X11Rect)or gravity:(int)gravity {
     int x = or.x;
     int y = or.y;
     int x_pad_r = 0; // _frame_border_width

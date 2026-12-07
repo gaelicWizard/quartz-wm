@@ -217,6 +217,7 @@ enum resize_zone {
 - (unsigned) hit_test_frame:(X11Point)point;
 - (unsigned) resize_edges_for_window:(Window)xwindow_id;
 - (void) do_close:(Time)timestamp;
+- (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;
 - (void) do_uncollapse;
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock;

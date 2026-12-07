@@ -58,6 +58,7 @@ static const char *net_wm_supported[] = {
     "_NET_CLIENT_LIST",
     "_NET_CLIENT_LIST_STACKING",
     "_NET_CLOSE_WINDOW",
+    "_NET_MOVERESIZE_WINDOW",
     "_NET_SUPPORTED",
     "_NET_SUPPORTING_WM_CHECK",
     "_NET_WORKAREA",
