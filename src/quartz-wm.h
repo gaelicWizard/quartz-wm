@@ -182,6 +182,7 @@ struct atoms_struct_t {
     Atom native_window_id;
     Atom net_active_window;
     Atom net_close_window;
+    Atom net_frame_extents;
     Atom net_moveresize_window;
     Atom net_wm_action_close;
     Atom net_wm_action_fullscreen;

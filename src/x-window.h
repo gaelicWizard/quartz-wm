@@ -179,6 +179,9 @@ enum resize_zone {
     /* Stored _NET_WM_STATE */
     long _net_wm_state_atoms[32];
     int _net_wm_state_n_atoms;
+
+    /* Stored top of _NET_FRAME_EXTENTS, or -1 before the first write */
+    int _net_frame_extents_top;
 }
 
 - (Window) toplevel_id;
@@ -195,6 +198,7 @@ enum resize_zone {
 - (void) decorate;
 - (void) property_changed:(Atom)atom;
 - (void) update_net_wm_action_property;
+- (void) update_net_frame_extents:(BOOL)force;
 - (x_list *) window_group;
 - (xp_native_window_id) get_osx_id;
 - (BOOL) is_in_window_menu;

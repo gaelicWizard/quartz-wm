@@ -565,6 +565,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Setup our look */
     _frame_attr = 0;
+    _net_frame_extents_top = -1;
     [self update_frame];
     XSetWindowBorderWidth (x_dpy, _id, 0);
 
@@ -1926,6 +1927,28 @@ window_type_table (int *n)
                      n_atoms);
 }
 
+/* quartz-wm adds only a title bar, so the frame has no left, right, or bottom extent. */
+static void
+set_net_frame_extents (Window xwindow_id, int top)
+{
+    long data[4] = { 0, 0, top, 0 };
+
+    XChangeProperty (x_dpy, xwindow_id, atoms.net_frame_extents, XA_CARDINAL, 32, PropModeReplace,
+                     (unsigned char *) data, 4);
+}
+
+/* Write _NET_FRAME_EXTENTS when the title bar height changed. With FORCE, write it even when unchanged, because a
+ * client that sent _NET_REQUEST_FRAME_EXTENTS waits for the PropertyNotify.
+ */
+- (void) update_net_frame_extents:(BOOL)force
+{
+    if (!force && _net_frame_extents_top == _frame_title_height)
+        return;
+
+    _net_frame_extents_top = _frame_title_height;
+    set_net_frame_extents (_id, _frame_title_height);
+}
+
 - (void) do_net_wm_state_change:(int)mode atom:(Atom)state
 {
     /* _NET_WM_STATE_REMOVE        0    remove/unset property
@@ -2081,6 +2104,7 @@ window_type_table (int *n)
     }
 
     _frame_title_height = frame_titlebar_height([self get_xp_frame_class]);
+    [self update_net_frame_extents:NO];
 
     /* Notify listeners about our updated properties */
     [self update_net_wm_action_property];

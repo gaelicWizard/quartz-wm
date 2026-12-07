@@ -58,6 +58,7 @@ static const char *net_wm_supported[] = {
     "_NET_CLIENT_LIST",
     "_NET_CLIENT_LIST_STACKING",
     "_NET_CLOSE_WINDOW",
+    "_NET_FRAME_EXTENTS",
     "_NET_MOVERESIZE_WINDOW",
     "_NET_SUPPORTED",
     "_NET_SUPPORTING_WM_CHECK",
@@ -685,6 +686,8 @@ window_level_less (const void *a, const void *b)
     {
         x_window *w = node->data;
 
+        /* No frame stays after the window manager exits. */
+        XDeleteProperty (x_dpy, w->_id, atoms.net_frame_extents);
         [self remove_window:w];
     }
 
