@@ -61,7 +61,10 @@
 - (xp_frame_class) get_xp_frame_class;
 - (void) map_unmap_client;
 - (BOOL) is_maximized;
+- (BOOL) is_maximized_rect:(X11Rect)r;
 - (BOOL) can_shade;
+- (void) move_frame_for_title_height:(int)old_height maximized:(BOOL)was_maximized;
+- (void) fit_client_to_frame;
 - (void) relink_transients:(x_list *)children;
 - (void) do_maximize;
 - (void) do_fullscreen:(BOOL)flag;
@@ -2170,6 +2173,73 @@ estimate_title_height (Window xwindow_id)
     }
 }
 
+static size_t
+adjust_frame_height (size_t height, int delta, int min_height)
+{
+    int h = (int) height + delta;
+    return (size_t) (h > min_height ? h : min_height);
+}
+
+/* A decoration change must not move or resize the client. Before the rebuild, put the frame at its final rect, so that
+ * reparent_out and reparent_in never give the client an interim position. A maximized window stays maximized.
+ */
+- (void) move_frame_for_title_height:(int)old_height maximized:(BOOL)was_maximized
+{
+    int delta = _frame_title_height - old_height;
+    int min_height = _frame_title_height + 1;
+    X11Rect r;
+
+    /* reparent_out unshades too, but only after it reads the frame rect. */
+    if (_shaded)
+        [self do_unshade:CurrentTime];
+
+    r = _current_frame;
+    r.height = _frame_height;
+
+    if (was_maximized)
+    {
+        r = [self validate_frame_rect:[_screen zoomed_rect:X11RectOrigin (r)]];
+    }
+    else
+    {
+        r.y -= delta;
+        r.height = adjust_frame_height (r.height, delta, min_height);
+        r = [_screen validate_window_position:r titlebar_height:_frame_title_height];
+    }
+
+    if (_has_unzoomed_frame)
+    {
+        _unzoomed_frame.y -= delta;
+        _unzoomed_frame.height = adjust_frame_height (_unzoomed_frame.height, delta, min_height);
+    }
+
+    _current_frame = r;
+    _frame_height = r.height;
+}
+
+/* Fit the client to the frame rect that move_frame_for_title_height:maximized: set, and tell the client where it is.
+ * The server sends no ConfigureNotify for a resize to the same size (ICCCM 4.1.5).
+ */
+- (void) fit_client_to_frame
+{
+    X11Rect ir = [self frame_inner_rect:_current_frame];
+    X11Rect cr = [self client_rect:_current_frame];
+
+    if ((int) ir.width != _xattr.width || (int) ir.height != _xattr.height)
+    {
+        _xattr.width = ir.width;
+        _xattr.height = ir.height;
+
+        DISABLE_EVENTS(_id, 0);
+        XResizeWindow(x_dpy, _id, _xattr.width, _xattr.height);
+        ENABLE_EVENTS(_id, X_CLIENT_WINDOW_EVENTS);
+    }
+
+    _xattr.x = cr.x;
+    _xattr.y = cr.y;
+    [self send_configure];
+}
+
 /* reparent_out drops the transient links. Find them again, because WM_TRANSIENT_FOR did not change. CHILDREN holds
  * a reference to each window. This function releases it and frees the list.
  */
@@ -2198,8 +2268,19 @@ estimate_title_height (Window xwindow_id)
 - (void) update_frame
 {
     int old_level = _level;
+    int old_title_height = _frame_title_height;
+    BOOL was_maximized = NO;
 
     TRACE();
+
+    /* Read before the hints change the state that the test uses. A shaded frame has the height of its title bar. */
+    if (_reparented) {
+        X11Rect r = [self intended_frame];
+
+        if (_shaded)
+            r.height = _frame_height;
+        was_maximized = [self is_maximized_rect:r];
+    }
 
     /* Start with the default set. */
     _always_click_through = NO;
@@ -2235,8 +2316,6 @@ estimate_title_height (Window xwindow_id)
 
     /* Notify listeners about our updated properties */
     [self update_net_wm_action_property];
-    DB("update_net_wm_state_property from update_frame");
-    [self update_net_wm_state_property];
 
     /* Only adjust if we're already reparented */
     if(_reparented) {
@@ -2249,6 +2328,7 @@ estimate_title_height (Window xwindow_id)
         /* Handle difficult task of dealing with XP_FRAME_CLASS_DECOR changing */
         if(pending_frame_decor != _drawn_frame_decor) {
             BOOL need_resize_frame = (_pending_frame_change || _queued_frame_change);
+            BOOL keep_client = !need_resize_frame && _frame_title_height != old_title_height;
             X11Rect new_frame_size;
 
             x_list *transients, *node;
@@ -2257,6 +2337,9 @@ estimate_title_height (Window xwindow_id)
                 new_frame_size = _queued_frame;
             else if(_pending_frame_change)
                 new_frame_size = _pending_frame;
+
+            if(keep_client)
+                [self move_frame_for_title_height:old_title_height maximized:was_maximized];
 
             /* reparent_out frees the list. */
             transients = x_list_copy(_transients);
@@ -2268,6 +2351,8 @@ estimate_title_height (Window xwindow_id)
 
             if(need_resize_frame)
                 [self resize_frame:new_frame_size force:YES];
+            else if(keep_client)
+                [self fit_client_to_frame];
 
             [self relink_transients:transients];
 
@@ -2287,6 +2372,9 @@ estimate_title_height (Window xwindow_id)
 
         [self decorate];
     }
+
+    DB("update_net_wm_state_property from update_frame");
+    [self update_net_wm_state_property];
 }
 
 - (void) update_parent
@@ -3115,10 +3203,14 @@ estimate_title_height (Window xwindow_id)
     return _animating;
 }
 
+- (BOOL) is_maximized_rect:(X11Rect)r
+{
+    return X11RectEqualToRect(r, [self validate_frame_rect:[_screen zoomed_rect:X11RectOrigin(r)]]);
+}
+
 - (BOOL) is_maximized
 {
-    X11Rect r = [self intended_frame];
-    return X11RectEqualToRect(r, [self validate_frame_rect:[_screen zoomed_rect:X11RectOrigin(r)]]);
+    return [self is_maximized_rect:[self intended_frame]];
 }
 
 - (void) do_zoom {
