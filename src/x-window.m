@@ -226,6 +226,8 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     TRACE ();
 
+    x_input_end_drag (self);
+
     if(_minimized) {
         [self do_uncollapse_and_tell_dock:YES with_animation:NO];
     }
@@ -1139,11 +1141,14 @@ resize_zone_region (int z)
         {
             if (_resize_zone_id[i] != 0)
             {
-                XDestroyWindow (x_dpy, _resize_zone_id[i]);
+                Window zone_id = _resize_zone_id[i];
+
+                XDestroyWindow (x_dpy, zone_id);
                 _resize_zone_id[i] = 0;
                 _resize_zone_rect[i] = X11EmptyRect;
                 _resize_zone_clipped &= ~(1u << i);
                 corners_changed |= i >= RESIZE_ZONE_TOP_LEFT;
+                x_input_window_destroyed (self, zone_id);
             }
             continue;
         }
@@ -2605,6 +2610,8 @@ resize_zone_region (int z)
         return;
     }
 
+    x_input_end_drag (self);
+
     XUnmapWindow (x_dpy, _frame_id);
     [self set_wm_state:IconicState];
     [self map_unmap_client];
@@ -2656,6 +2663,8 @@ resize_zone_region (int z)
     TRACE ();
 
     _collapsed_with_parent = YES;
+
+    x_input_end_drag (self);
 
     if (_reparented)
         XUnmapWindow (x_dpy, _frame_id);
@@ -2712,6 +2721,9 @@ resize_zone_region (int z)
     wid = [self get_osx_id];
     if (wid == XP_NULL_NATIVE_WINDOW_ID)
         return;
+
+    /* The frame stays mapped during the genie, so no unmap ends the drag. End it before the Dock starts. */
+    x_input_end_drag (self);
 
     title_c = strdup([[self title] UTF8String]);
     assert(title_c);
@@ -2834,6 +2846,8 @@ resize_zone_region (int z)
 
     TRACE ();
 
+    x_input_end_drag (self);
+
     _shaded = YES;
     _frame_attr |= XP_FRAME_ATTR_SHADED;
 
@@ -2900,10 +2914,13 @@ resize_zone_region (int z)
 }
 
 - (void) do_zoom {
-    X11Rect r = [self intended_frame];
+    X11Rect r;
     X11Rect new_rect;
 
     TRACE ();
+
+    x_input_end_drag (self);
+    r = [self intended_frame];
 
     if (!_has_unzoomed_frame) {
         _unzoomed_frame = r;
@@ -2923,6 +2940,8 @@ resize_zone_region (int z)
 - (void) do_maximize {
 
     TRACE ();
+
+    x_input_end_drag (self);
 
     if(![self is_maximized]) {
         X11Rect r = [self intended_frame];
@@ -2944,6 +2963,7 @@ resize_zone_region (int z)
     DB("id: 0x%lx frame_id: 0x%lx currently: %d requested: %d", _id, _frame_id, _fullscreen, flag);
 
     if(flag) {
+        x_input_end_drag (self);
         _movable = NO;
         _resizable = NO;
         _shadable = NO;
@@ -2980,6 +3000,8 @@ resize_zone_region (int z)
     TRACE ();
 
     _hidden = YES;
+
+    x_input_end_drag (self);
 
     if (_reparented)
     {
@@ -3265,12 +3287,18 @@ decode_size_hints (XSizeHints *hints, int base[2], int min[2],
     }
 }
 
+- (void) clear_resizing_title
+{
+    _resizing_title = NO;
+}
+
 - (void) remove_resizing_title
 {
     if (_resizing_title)
     {
         _resizing_title = NO;
-        [self decorate];
+        if (!_removed && !_deleted && _frame_id != 0)
+            [self decorate];
     }
 }
 

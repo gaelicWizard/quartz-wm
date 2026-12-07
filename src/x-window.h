@@ -231,6 +231,7 @@ enum resize_zone {
 - (X11Rect) user_resize_rect:(X11Rect)start edges:(unsigned)edges delta:(X11Point)d;
 - (void) set_resizing_title:(X11Rect)r;
 - (void) remove_resizing_title;
+- (void) clear_resizing_title;
 - (void) error_shutdown;
 - (void) update_colormaps;
 - (void) install_colormaps;

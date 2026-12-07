@@ -103,25 +103,96 @@ buttons_pressed (unsigned int state)
  * destroyed during the drag, and then no release comes.
  */
 static void
-end_drag (void)
+end_drag_with_redraw (BOOL redraw)
 {
     x_window *w = pointer_state.drag_id ? x_get_window (pointer_state.drag_id) : nil;
-
-    if (pointer_state.dragging)
-    {
-#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
-        qwm_dock_drag_end(pointer_state.drag_osx_id);
-#endif
-    }
-    else if (pointer_state.resizing && w != nil)
-    {
-        [w remove_resizing_title];
-    }
+    BOOL was_dragging = pointer_state.dragging;
+    BOOL was_resizing = pointer_state.resizing;
+    xp_native_window_id drag_osx_id = pointer_state.drag_osx_id;
 
     pointer_state.dragging = NO;
     pointer_state.resizing = NO;
     pointer_state.resize_edges = 0;
     pointer_state.drag_id = None;
+    pointer_state.drag_osx_id = XP_NULL_NATIVE_WINDOW_ID;
+
+    if (was_dragging)
+    {
+#if MAC_OS_X_VERSION_MIN_REQUIRED >= 1050
+        qwm_dock_drag_end(drag_osx_id);
+#endif
+    }
+    else if (was_resizing && w != nil)
+    {
+        if (redraw)
+            [w remove_resizing_title];
+        else
+            [w clear_resizing_title];
+    }
+}
+
+static void
+end_drag (void)
+{
+    end_drag_with_redraw (YES);
+}
+
+/* Forget the press on a frame or zone of W. Its release can go missing: the server drops the implicit grab when the
+ * frame or zone goes away.
+ */
+static void
+reset_press_with_redraw (x_window *w, BOOL redraw)
+{
+    BOOL need_redraw = NO;
+
+    if (pointer_state.clicking && w != nil)
+    {
+        unsigned int old_attrs = w->_frame_attr;
+
+        XP_FRAME_ATTR_UNSET_CLICKED (w->_frame_attr, XP_FRAME_ATTRS_ANY_BUTTON);
+        need_redraw = (redraw && w->_frame_attr != old_attrs && !w->_removed && !w->_deleted && w->_frame_id != 0);
+    }
+
+    pointer_state.down_id = None;
+    pointer_state.down_attrs = 0;
+    pointer_state.click_count = 0;
+    pointer_state.clicking = NO;
+
+    if (need_redraw)
+        [w decorate];
+}
+
+static void
+reset_press (x_window *w)
+{
+    reset_press_with_redraw (w, YES);
+}
+
+void
+x_input_end_drag (id window)
+{
+    x_window *w = window;
+
+    if (pointer_state.drag_id != None && pointer_state.drag_id == w->_id)
+        end_drag ();
+
+    if (pointer_state.down_id != None && x_get_window (pointer_state.down_id) == w)
+        reset_press (w);
+}
+
+void
+x_input_window_destroyed (id window, Window xid)
+{
+    x_window *w = window;
+
+    if (pointer_state.down_id != xid)
+        return;
+
+    /* Called while updating inner windows inside decorate_rect:, so clear state without reentering decorate. */
+    if (pointer_state.drag_id != None && pointer_state.drag_id == w->_id)
+        end_drag_with_redraw (NO);
+
+    reset_press_with_redraw (w, NO);
 }
 
 static void
@@ -392,6 +463,8 @@ x_event_motion_notify (XMotionEvent *e)
             {
                 /* We must have missed the button-release */
                 end_drag ();
+                reset_press (w);
+                old_attrs = w->_frame_attr;
             }
             else if ((pointer_state.dragging || pointer_state.resizing) && w->_id != pointer_state.drag_id)
             {
@@ -881,6 +954,8 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
                 break;
 
             case AppleWMIsInactive:
+                end_drag ();
+                reset_press (pointer_state.down_id != None ? x_get_window (pointer_state.down_id) : nil);
                 x_set_is_active (NO);
                 break;
 

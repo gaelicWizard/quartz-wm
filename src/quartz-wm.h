@@ -158,6 +158,8 @@ extern BOOL prefs_reload;
 /* from x-input.m */
 extern void x_input_register (void);
 extern void x_input_run (void);
+extern void x_input_end_drag (id window);
+extern void x_input_window_destroyed (id window, Window xid);
 
 /* Try to work with older libAppleWM for Codeweavers support */
 typedef Bool (* XAppleWMSendPSNProcPtr)(Display *dpy);
