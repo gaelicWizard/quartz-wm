@@ -3,6 +3,7 @@ quartz_wm_sources = [
     'frame.m',
     'icon.c',
     'main.m',
+    'moveresize.c',
     'utils.m',
     'x-input.m',
     'x-list.c',

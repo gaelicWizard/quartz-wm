@@ -4,3 +4,11 @@ icon_test = executable(
     include_directories: include_directories('../src'),
 )
 test('icon', icon_test)
+
+moveresize_test = executable(
+    'moveresize-test',
+    ['moveresize-test.c', '../src/moveresize.c'],
+    include_directories: include_directories('../src'),
+    dependencies: xproto_dep,
+)
+test('moveresize', moveresize_test)

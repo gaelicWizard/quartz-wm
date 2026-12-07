@@ -28,16 +28,9 @@
 #import "x-screen.h"
 #include "x-list.h"
 #include "frame.h"
+#include "moveresize.h"
 
 #include <X11/Xutil.h>
-
-/* The edges that an interactive resize moves. */
-enum {
-    RESIZE_EDGE_LEFT   = 1 << 0,
-    RESIZE_EDGE_RIGHT  = 1 << 1,
-    RESIZE_EDGE_TOP    = 1 << 2,
-    RESIZE_EDGE_BOTTOM = 1 << 3,
-};
 
 /* The InputOnly children of a frame that start a resize. */
 enum resize_zone {

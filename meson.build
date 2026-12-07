@@ -25,6 +25,7 @@ xplugin_dock_support = get_option('xplugin-dock-support')
 version_parts = meson.project_version().split('.')
 
 # Checks for pkg-config packages
+xproto_dep = dependency('xproto', version: '>= 7.0.17')
 quartzwm_deps = [
     dependency('applewm', version: '>= 1.5.0'),
     dependency('pixman-1'),
@@ -32,7 +33,7 @@ quartzwm_deps = [
     dependency('xext'),
     dependency('xinerama'),
     dependency('xrandr'),
-    dependency('xproto', version: '>= 7.0.17'),
+    xproto_dep,
 ]
 
 # AppKit is needed for the Cocoa run loop and NSUserDefaults integration.
