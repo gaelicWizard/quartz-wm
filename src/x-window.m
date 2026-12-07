@@ -1444,6 +1444,24 @@ not_responding_title (NSString *title)
     return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
 }
 
+static NSString *
+attention_title (NSString *title)
+{
+    NSString *s = [@"(Needs Attention) " stringByAppendingString:title];
+
+    return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
+/* One mark at a time. A hung window cannot answer the user, so "(Not Responding)" is the more useful mark. */
+- (NSString *) marked_title:(NSString *)title
+{
+    if (_not_responding)
+        return not_responding_title (title);
+    if (_attention_published != QWM_ATTENTION_NONE)
+        return attention_title (title);
+    return title;
+}
+
 - (NSString *) title
 {
     NSString *resizing, *base;
@@ -1459,14 +1477,14 @@ not_responding_title (NSString *title)
     else
         base = @"";
 
-    return _not_responding ? not_responding_title (base) : base;
+    return [self marked_title:base];
 }
 
 - (NSString *) menu_title
 {
-    if (_title == nil || !_not_responding)
-        return _title;
-    return not_responding_title (_title);
+    if (_title == nil)
+        return nil;
+    return [self marked_title:_title];
 }
 
 - (void) update_wm_name
@@ -2059,6 +2077,7 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
 
     DB("window 0x%lx attention level %d", _id, (int) level);
     [self decorate];
+    x_update_window_in_menu (self);
 }
 
 - (void) attention_seen
