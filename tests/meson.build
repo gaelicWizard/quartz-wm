@@ -19,3 +19,10 @@ decor_test = executable(
     include_directories: include_directories('../src'),
 )
 test('decor', decor_test)
+
+hung_test = executable(
+    'hung-test',
+    ['hung-test.c', '../src/hung.c'],
+    include_directories: include_directories('../src'),
+)
+test('hung', hung_test)
