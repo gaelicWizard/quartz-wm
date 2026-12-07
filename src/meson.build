@@ -1,4 +1,5 @@
 quartz_wm_sources = [
+    'attention.c',
     'client-process.m',
     'decor.c',
     'dock-support-handler.m',

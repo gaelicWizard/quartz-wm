@@ -793,6 +793,8 @@ x_event_unmap_notify (XUnmapEvent *e)
     }
 
     w->_unmapped = YES;
+    /* A destroyed window gives BadWindow here. x_error_handler handles it, as for the XDeleteProperty below. */
+    [w clear_demands_at_withdraw];
     [w->_screen remove_window:w];
 
     XDeleteProperty (x_dpy, e->window, atoms.wm_state);

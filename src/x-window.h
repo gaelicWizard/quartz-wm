@@ -29,6 +29,7 @@
 #include "x-list.h"
 #include "frame.h"
 #include "moveresize.h"
+#include "attention.h"
 
 #include <X11/Xutil.h>
 
@@ -123,6 +124,10 @@ enum resize_zone {
     uint64_t _client_pid_start;
 
 @private
+    /* Attention state, and the level of this window at the last attention_changed: */
+    struct qwm_attention _attention;
+    qwm_attention_level _attention_published;
+
     unsigned _set_shape :1;
     unsigned _decorated :1;
     unsigned _fullscreen :1;
@@ -238,6 +243,7 @@ enum resize_zone {
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
 - (NSString *) menu_title;
+- (void) clear_demands_at_withdraw;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;
 - (void) do_uncollapse;

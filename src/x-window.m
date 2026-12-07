@@ -585,6 +585,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     /* Window grouping hints */
     [self update_parent];
     [self update_wm_hints];
+    [self read_initial_attention];
     /* An adopted window is read later, outside the server grab. Otherwise read
      * now, so that the first frame draw has the icon. */
     if (flag)
@@ -1403,6 +1404,10 @@ resize_zone_region (int z)
         frame_attr &= ~XP_FRAME_ATTR_CLOSE_BOX;
     }
 
+    /* The hit test and the mouse code rewrite _frame_attr, so the bit is added only here. */
+    if (_attention_published != QWM_ATTENTION_NONE)
+        frame_attr |= XP_FRAME_ATTR_URGENT;
+
     /* Save the *decoration* of our last draw */
     _drawn_frame_decor = [self get_xp_frame_class] & XP_FRAME_CLASS_DECOR_MASK;
 
@@ -1984,6 +1989,8 @@ window_type_table (int *n)
     }
     if(_frame_behavior == XP_FRAME_CLASS_BEHAVIOR_STATIONARY)
         _atoms[n_atoms++] = atoms.net_wm_state_sticky;
+    if(_attention.demands)
+        _atoms[n_atoms++] = atoms.net_wm_state_demands_attention;
 
     if (n_atoms == _net_wm_state_n_atoms &&
         !memcmp(_atoms, _net_wm_state_atoms, n_atoms * sizeof(_atoms[0])))
@@ -1994,6 +2001,84 @@ window_type_table (int *n)
     XChangeProperty (x_dpy, _id, atoms.net_wm_state,
                      atoms.atom, 32, PropModeReplace, (unsigned char *) _atoms,
                      n_atoms);
+}
+
+/* Return nonzero when the property ATOM of XWINDOW_ID holds VALUE among its first 32 items. */
+static int
+property_head_holds (Window xwindow_id, Atom atom, long value)
+{
+    long data[32];
+    int i, n;
+
+    n = x_get_property_head (xwindow_id, atom, data, 32, 0);
+    for (i = 0; i < n; i++)
+    {
+        if (data[i] == value)
+            return 1;
+    }
+
+    return 0;
+}
+
+/* quartz-wm gives X focus to a new window also while XQuartz is inactive, so X focus alone does not prove that the
+ * user saw the window.
+ */
+- (BOOL) has_attention_now
+{
+    return _focused && x_get_is_active ();
+}
+
+- (qwm_attention_level) attention_level
+{
+    return qwm_attention_level_of (&_attention);
+}
+
+/* Attention changes no frame geometry, so this never calls update_frame. */
+- (void) attention_changed:(BOOL)demands_changed
+{
+    qwm_attention_level level;
+
+    /* A late event can reach a window that the error handler already removes. */
+    if (_removed || _deleted)
+        return;
+
+    if (demands_changed)
+        [self update_net_wm_state_property];
+
+    level = [self attention_level];
+    if (level == _attention_published)
+        return;
+    _attention_published = level;
+
+    DB("window 0x%lx attention level %d", _id, (int) level);
+    [self decorate];
+}
+
+- (void) attention_seen
+{
+    [self attention_changed:qwm_attention_seen (&_attention)];
+}
+
+/* EWMH honors the state of a window that asks to be mapped. update_net_wm_state_hints runs at each frame rebuild
+ * and then sees quartz-wm's own writes, so the state is read here, once.
+ */
+- (void) read_initial_attention
+{
+    if (property_head_holds (_id, atoms.net_wm_state, atoms.net_wm_state_demands_attention))
+    {
+        qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_ADD, 0);
+        [self attention_changed:NO];
+    }
+}
+
+/* EWMH asks the WM to remove the state when the window is withdrawn, so that a remap does not ask again. */
+- (void) clear_demands_at_withdraw
+{
+    if (_removed || _deleted)
+        return;
+    if (!qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_REMOVE, 0))
+        return;
+    [self update_net_wm_state_property];
 }
 
 /* quartz-wm adds only a title bar, so the frame has no left, right, or bottom extent. */
@@ -2016,23 +2101,6 @@ set_net_frame_extents (Window xwindow_id, int top)
 
     _net_frame_extents_top = _frame_title_height;
     set_net_frame_extents (_id, _frame_title_height);
-}
-
-/* Return nonzero when the property ATOM of XWINDOW_ID holds VALUE among its first 32 items. */
-static int
-property_head_holds (Window xwindow_id, Atom atom, long value)
-{
-    long data[32];
-    int i, n;
-
-    n = x_get_property_head (xwindow_id, atom, data, 32, 0);
-    for (i = 0; i < n; i++)
-    {
-        if (data[i] == value)
-            return 1;
-    }
-
-    return 0;
 }
 
 /* EWMH 4.5: estimate the extents of a window that is not mapped yet. Use the rules of update_frame, so that the
@@ -2118,6 +2186,12 @@ estimate_title_height (Window xwindow_id)
      */
 
     DB("Atom: %s Action: %s", str_for_atom(state), mode ? (mode == 1 ? "_NET_WM_STATE_ADD" : "_NET_WM_STATE_TOGGLE") : "_NET_WM_STATE_REMOVE");
+
+    /* Return before update_frame: attention changes no frame geometry. */
+    if (state == atoms.net_wm_state_demands_attention) {
+        [self attention_changed:qwm_attention_change_demands (&_attention, mode, [self has_attention_now])];
+        return;
+    }
 
     if(state == atoms.net_wm_state_shaded) {
         if (mode == 0 || (mode == 2 && _shaded))
@@ -2867,6 +2941,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
     [self install_colormaps];
 
     x_set_active_window (self);
+    if (x_get_is_active ())
+        [self attention_seen];
 
     data = _id;
     [_screen set_root_property:"_NET_ACTIVE_WINDOW"
@@ -2896,6 +2972,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
     state = x_get_is_active () && x_get_active_window () == self;
     [self set_is_active:state];
+
+    /* A window that got X focus while XQuartz was inactive gets no new FocusIn when XQuartz becomes active. */
+    if (state)
+        [self attention_seen];
 
     if (state && !_focused)
         [self focus:CurrentTime raise:NO];
