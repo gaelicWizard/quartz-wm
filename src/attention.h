@@ -37,6 +37,7 @@
 typedef enum {
     QWM_ATTENTION_NONE = 0,
     QWM_ATTENTION_INFORMATIONAL = 1,
+    QWM_ATTENTION_CRITICAL = 2,
 } qwm_attention_level;
 
 struct qwm_attention {
@@ -56,7 +57,14 @@ extern void qwm_attention_set_urgent (struct qwm_attention *a, int urgent, int s
 /* The window got the attention. Return nonzero when DEMANDS changed. */
 extern int qwm_attention_seen (struct qwm_attention *a);
 
-/* Return the level that the window asks for. */
-extern qwm_attention_level qwm_attention_level_of (const struct qwm_attention *a);
+/* Return the level that the window asks for. URGENCY_CRITICAL makes an unseen UrgencyHint critical. */
+extern qwm_attention_level qwm_attention_level_of (const struct qwm_attention *a, int urgency_critical);
+
+/* Return the qwm_attention_level to send to X11.app, or -1 to send nothing. LEVEL is the highest level of all windows
+ * and PUBLISHED is the level that the last call saw. NEW_ASK is nonzero when a window asked since then. A level above
+ * QWM_ATTENTION_NONE starts a new Dock request, so it goes out only for a new ask or a rise. A fall without a new ask
+ * goes out as QWM_ATTENTION_NONE.
+ */
+extern int qwm_attention_level_to_send (qwm_attention_level level, qwm_attention_level published, int new_ask);
 
 #endif /* QWM_ATTENTION_H */

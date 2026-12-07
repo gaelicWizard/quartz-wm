@@ -78,11 +78,21 @@ qwm_attention_seen (struct qwm_attention *a)
 }
 
 qwm_attention_level
-qwm_attention_level_of (const struct qwm_attention *a)
+qwm_attention_level_of (const struct qwm_attention *a, int urgency_critical)
 {
     if (a->urgent && !a->urgent_seen)
-        return QWM_ATTENTION_INFORMATIONAL;
+        return urgency_critical ? QWM_ATTENTION_CRITICAL : QWM_ATTENTION_INFORMATIONAL;
     if (a->demands)
         return QWM_ATTENTION_INFORMATIONAL;
     return QWM_ATTENTION_NONE;
+}
+
+int
+qwm_attention_level_to_send (qwm_attention_level level, qwm_attention_level published, int new_ask)
+{
+    if (level == QWM_ATTENTION_NONE)
+        return published == QWM_ATTENTION_NONE ? -1 : QWM_ATTENTION_NONE;
+    if (new_ask || level > published)
+        return level;
+    return level < published ? QWM_ATTENTION_NONE : -1;
 }

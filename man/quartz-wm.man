@@ -107,6 +107,20 @@ runs as the user, and its start time matches when the window was first managed.
 The process then gets SIGTERM. If the same process still runs after 5 seconds,
 it gets SIGKILL. Windows already open before quartz-wm started are only
 disconnected.
+.It defaults write __bundle_id_prefix__.X11 wm_urgency_critical -bool true
+Make the urgency hint a critical request: the X11 icon in the Dock then
+bounces until you switch to X11. The default is false, and the icon bounces
+once. The _NET_WM_STATE_DEMANDS_ATTENTION state bounces the icon once, unless
+the urgency hint of the same window makes the request critical.
+.Pp
+A window that asks for attention shows (Needs Attention) in front of its
+title, in the title bar and in the Window menu. The mark goes away when the
+window gets the focus while X11 is active. The Dock request ends when you
+switch to X11, and when the highest attention level drops without a new
+request. If X11 is active when a window asks, the icon does not bounce.
+The Dock request needs an X server with AppleWM protocol 1.5 or later. An
+application that keeps the urgency hint set must clear and set it again to ask
+again.
 .El
 .Sh LOGGING
 .Pp

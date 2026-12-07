@@ -116,6 +116,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #define PREFS_AUTO_QUIT_TIMEOUT "wm_auto_quit_timeout"
 #define PREFS_PING_TIMEOUT "wm_ping_timeout"
 #define PREFS_FORCE_QUIT_HUNG "wm_force_quit_hung"
+#define PREFS_URGENCY_CRITICAL "wm_urgency_critical"
 #define PREFS_MINIMIZE_ON_DOUBLE_CLICK "AppleMiniaturizeOnDoubleClick"
 #define PREFS_SHOW_SHORTCUT "wm_show_shortcut"
 #define PREFS_ENABLE_KEY_EQUIVALENTS "enable_key_equivalents"
@@ -126,6 +127,7 @@ extern BOOL focus_follows_mouse, focus_click_through, limit_window_size, focus_o
 extern int auto_quit_timeout;
 extern int ping_timeout;
 extern BOOL force_quit_hung;
+extern BOOL urgency_critical;
 extern void x_grab_server (Bool do_sync);
 extern void x_ungrab_server (void);
 extern void x_update_meta_modifier (void);
@@ -147,6 +149,8 @@ extern void x_update_window_in_menu (id w);
 extern void x_add_window_to_menu (id w);
 extern void x_remove_window_from_menu (id w);
 extern void x_activate_window_in_menu (int n, Time timestamp);
+extern void x_attention_asked (void);
+extern void x_update_user_attention (void);
 extern void x_change_window_count (int delta);
 extern int x_allocate_window_shortcut (void);
 extern void x_release_window_shortcut (int x);

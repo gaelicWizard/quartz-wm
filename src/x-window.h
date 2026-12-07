@@ -152,6 +152,7 @@ enum resize_zone {
     unsigned _motif_hides_title :1;
     unsigned _frame_hints_stale :1; /* a hint changed while the window was away */
     unsigned _rebuilding_frame :1;
+    unsigned _adopted :1;
 
     /* This differs from _current_frame.height in that it is the height
      * when the frame is not shaded.
@@ -243,6 +244,9 @@ enum resize_zone {
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
 - (NSString *) menu_title;
+- (qwm_attention_level) published_attention_level;
+- (void) mark_adopted;
+- (void) refresh_attention_level;
 - (void) clear_demands_at_withdraw;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;

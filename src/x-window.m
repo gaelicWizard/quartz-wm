@@ -2055,7 +2055,27 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
 
 - (qwm_attention_level) attention_level
 {
-    return qwm_attention_level_of (&_attention);
+    return qwm_attention_level_of (&_attention, urgency_critical);
+}
+
+- (qwm_attention_level) published_attention_level
+{
+    return _attention_published;
+}
+
+- (void) mark_adopted
+{
+    _adopted = 1;
+}
+
+/* Recompute _attention_published after a preference reload. Toggling urgency_critical only changes between
+ * informational and critical, never to or from none, so decoration and menu title do not change.
+ */
+- (void) refresh_attention_level
+{
+    if (_removed || _deleted)
+        return;
+    _attention_published = [self attention_level];
 }
 
 /* Attention changes no frame geometry, so this never calls update_frame. */
@@ -2073,11 +2093,15 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     level = [self attention_level];
     if (level == _attention_published)
         return;
+    if (_attention_published == QWM_ATTENTION_NONE)
+        x_attention_asked ();
     _attention_published = level;
 
     DB("window 0x%lx attention level %d", _id, (int) level);
     [self decorate];
     x_update_window_in_menu (self);
+    if (_adopted)
+        x_update_user_attention ();
 }
 
 - (void) attention_seen
@@ -2097,7 +2121,9 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     }
 }
 
-/* EWMH asks the WM to remove the state when the window is withdrawn, so that a remap does not ask again. */
+/* EWMH asks the WM to remove the state when the window is withdrawn, so that a remap does not ask again.
+ * remove_window:safe: publishes the level.
+ */
 - (void) clear_demands_at_withdraw
 {
     if (_removed || _deleted)

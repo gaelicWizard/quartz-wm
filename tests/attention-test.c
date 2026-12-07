@@ -43,11 +43,12 @@ test_demands (void)
     CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0) == 1);
     CHECK(a.demands);
     CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0) == 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_INFORMATIONAL);
     CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_REMOVE, 0) == 1);
     CHECK(!a.demands);
     CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_REMOVE, 0) == 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_NONE);
 
     CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_TOGGLE, 0) == 1);
     CHECK(a.demands);
@@ -88,10 +89,10 @@ test_seen (void)
     CHECK(qwm_attention_seen (&a) == 0);
 
     qwm_attention_set_urgent (&a, 1, 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_INFORMATIONAL);
     CHECK(qwm_attention_seen (&a) == 0);
     CHECK(a.urgent_seen);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_NONE);
 }
 
 static void
@@ -102,24 +103,25 @@ test_urgent (void)
     /* Non-boolean nonzero values (such as XUrgencyHint = 256) normalize cleanly. */
     qwm_attention_set_urgent (&a, 256, 0);
     CHECK(a.urgent && !a.urgent_seen);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_CRITICAL);
 
     /* Set while the window has the attention: no request. */
     qwm_attention_set_urgent (&a, 0, 0);
     CHECK(!a.urgent && !a.urgent_seen);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_NONE);
     qwm_attention_set_urgent (&a, 1, 1);
     CHECK(a.urgent && a.urgent_seen);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_NONE);
 
     /* A repeat of the bit after the user saw the window does not ask again. */
     qwm_attention_set_urgent (&a, 1, 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_NONE);
 
     /* Clear and set asks again. */
     qwm_attention_set_urgent (&a, 0, 0);
     qwm_attention_set_urgent (&a, 1, 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_INFORMATIONAL);
 }
 
 static void
@@ -129,26 +131,54 @@ test_both (void)
 
     qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0);
     qwm_attention_set_urgent (&a, 1, 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_CRITICAL);
     CHECK(qwm_attention_seen (&a) == 1);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_NONE);
 
     /* Clearing demands while unseen urgent remains keeps attention active. */
     qwm_attention_set_urgent (&a, 0, 0);
     qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0);
     qwm_attention_set_urgent (&a, 1, 0);
     CHECK(qwm_attention_change_demands (&a, QWM_NET_WM_STATE_REMOVE, 0) == 1);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 0) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_CRITICAL);
 
     /* The client clears the hint: the demand alone stays informational. */
     qwm_attention_change_demands (&a, QWM_NET_WM_STATE_ADD, 0);
     qwm_attention_set_urgent (&a, 0, 0);
-    CHECK(qwm_attention_level_of (&a) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_of (&a, 1) == QWM_ATTENTION_INFORMATIONAL);
+}
+
+static void
+test_level_to_send (void)
+{
+    /* Nothing asked yet. */
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_NONE, QWM_ATTENTION_NONE, 0) == -1);
+    /* A new ask, or a rise, goes out with its level. */
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_INFORMATIONAL, QWM_ATTENTION_NONE, 1) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_INFORMATIONAL, QWM_ATTENTION_NONE, 0) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_CRITICAL, QWM_ATTENTION_NONE, 1) == QWM_ATTENTION_CRITICAL);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_CRITICAL, QWM_ATTENTION_INFORMATIONAL, 0) == QWM_ATTENTION_CRITICAL);
+    /* A second ask at the same level starts a new Dock request. */
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_INFORMATIONAL, QWM_ATTENTION_INFORMATIONAL, 1) == QWM_ATTENTION_INFORMATIONAL);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_INFORMATIONAL, QWM_ATTENTION_INFORMATIONAL, 0) == -1);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_CRITICAL, QWM_ATTENTION_CRITICAL, 1) == QWM_ATTENTION_CRITICAL);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_CRITICAL, QWM_ATTENTION_CRITICAL, 0) == -1);
+    /* A fall without a new ask must not start a Dock request. */
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_INFORMATIONAL, QWM_ATTENTION_CRITICAL, 0) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_NONE, QWM_ATTENTION_CRITICAL, 0) == QWM_ATTENTION_NONE);
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_NONE, QWM_ATTENTION_INFORMATIONAL, 1) == QWM_ATTENTION_NONE);
+    /* An ask that ended before the call sends nothing. */
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_NONE, QWM_ATTENTION_NONE, 1) == -1);
+    /* A fall with a new ask goes out with the new level. */
+    CHECK(qwm_attention_level_to_send (QWM_ATTENTION_INFORMATIONAL, QWM_ATTENTION_CRITICAL, 1) == QWM_ATTENTION_INFORMATIONAL);
 }
 
 int
 main (void)
 {
+    test_level_to_send ();
     test_demands ();
     test_seen ();
     test_urgent ();

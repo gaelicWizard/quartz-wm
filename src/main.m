@@ -27,6 +27,7 @@
 #endif
 
 #include "quartz-wm.h"
+#include "attention.h"
 #include "x-list.h"
 #include "frame.h"
 #import "x-screen.h"
@@ -73,6 +74,7 @@ BOOL auto_quit = NO;
 int auto_quit_timeout = 3;   /* Seconds to wait before auto-quiting */
 int ping_timeout = 5;        /* Seconds to wait for a _NET_WM_PING reply, 0 for no ping */
 BOOL force_quit_hung = YES;  /* Offer to force quit a client that does not answer its ping */
+BOOL urgency_critical = NO;  /* UrgencyHint asks for a critical Dock request */
 BOOL minimize_on_double_click = YES;
 BOOL show_shortcut = NO;
 BOOL enable_key_equivalents = YES; /* quartz-wm doesn't use this per
@@ -90,6 +92,7 @@ XAppleWMSendPSNProcPtr _XAppleWMSendPSN;
 XAppleWMAttachTransientProcPtr _XAppleWMAttachTransient;
 BOOL frame_icon_supported = NO;
 BOOL force_quit_supported = NO;
+static BOOL user_attention_supported = NO;
 
 /* X11 code */
 _X_NORETURN
@@ -376,10 +379,11 @@ x_init (void)
     _XAppleWMSendPSN = dlsym(RTLD_DEFAULT, "XAppleWMSendPSN");
     _XAppleWMAttachTransient = dlsym(RTLD_DEFAULT, "XAppleWMAttachTransient");
 
-    frame_icon_supported = have_applewm_version &&
+    BOOL have_applewm_1_5 = have_applewm_version &&
         (AppleWMMajorVersion > 1 || (AppleWMMajorVersion == 1 && AppleWMMinorVersion >= 5));
-    force_quit_supported = have_applewm_version &&
-        (AppleWMMajorVersion > 1 || (AppleWMMajorVersion == 1 && AppleWMMinorVersion >= 5));
+    frame_icon_supported = have_applewm_1_5;
+    force_quit_supported = have_applewm_1_5;
+    user_attention_supported = have_applewm_1_5;
 
     /* Let the server know our Canonical PSN */
     if(_XAppleWMSendPSN)
@@ -555,6 +559,74 @@ x_activate_window_in_menu (int n, Time timestamp)
         w = node->data;
         [w activate:timestamp];
     }
+}
+
+/* User attention */
+
+/* X11.app owns the Dock tile, so it needs one level for all windows. The serial counts new asks, so that a second
+ * window at the same level bounces the icon again.
+ */
+static unsigned long attention_serial;
+
+static unsigned int
+applewm_attention_level (int level)
+{
+    switch (level)
+    {
+    case QWM_ATTENTION_CRITICAL:
+        return AppleWMAttentionCritical;
+    case QWM_ATTENTION_INFORMATIONAL:
+        return AppleWMAttentionInformational;
+    default:
+        return AppleWMAttentionNone;
+    }
+}
+
+void
+x_attention_asked (void)
+{
+    attention_serial++;
+}
+
+void
+x_update_user_attention (void)
+{
+    static qwm_attention_level published_level = QWM_ATTENTION_NONE;
+    static unsigned long published_serial;
+    qwm_attention_level level = QWM_ATTENTION_NONE;
+    int to_send;
+    x_list *s_node, *w_node;
+
+    if (!user_attention_supported)
+        return;
+
+    for (s_node = screen_list; s_node != NULL; s_node = s_node->next)
+    {
+        x_screen *s = s_node->data;
+
+        for (w_node = s->_window_list; w_node != NULL; w_node = w_node->next)
+        {
+            x_window *w = w_node->data;
+
+            if (!w->_removed)
+            {
+                qwm_attention_level w_level = [w published_attention_level];
+
+                if (w_level > level)
+                    level = w_level;
+            }
+        }
+    }
+
+    to_send = qwm_attention_level_to_send (level, published_level, attention_serial != published_serial);
+    published_level = level;
+    published_serial = attention_serial;
+    if (to_send < 0)
+        return;
+
+    /* The server ends the request when quartz-wm closes its connection, so a crash cannot leave a request behind. */
+    DB("user attention level %d", to_send);
+    XAppleWMSetUserAttention (x_dpy, applewm_attention_level (to_send));
 }
 
 
@@ -964,6 +1036,7 @@ static inline void prefs_read(void) {
     else if (ping_timeout > 60)
         ping_timeout = 60;
     force_quit_hung     = prefs_get_bool (CFSTR (PREFS_FORCE_QUIT_HUNG), force_quit_hung);
+    urgency_critical    = prefs_get_bool (CFSTR (PREFS_URGENCY_CRITICAL), urgency_critical);
     minimize_on_double_click = prefs_get_bool (CFSTR(PREFS_MINIMIZE_ON_DOUBLE_CLICK), minimize_on_double_click);
     show_shortcut       = prefs_get_bool (CFSTR (PREFS_SHOW_SHORTCUT), show_shortcut);
     enable_key_equivalents = prefs_get_bool (CFSTR (PREFS_ENABLE_KEY_EQUIVALENTS), enable_key_equivalents);
@@ -1009,8 +1082,11 @@ static void signal_handler_cb(CFRunLoopObserverRef observer __unused,
                 }
 
                 [w decorate];
+                [w refresh_attention_level];
             }
         }
+        x_update_user_attention ();
+        XFlush (x_dpy);
     }
 }
 

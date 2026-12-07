@@ -565,9 +565,14 @@ window_level_less (const void *a, const void *b)
     /* Need to preserve oldest-first order. */
     _window_list = x_list_append (_window_list, w);
     _stacking_list = x_list_append (_stacking_list, w);
+    [w mark_adopted];
 
     if (!flag)
+    {
         [self update_net_client_list];
+        /* init_with_id: deferred publishing until the window joined the list. */
+        x_update_user_attention ();
+    }
 
     x_change_window_count (+1);
 }
@@ -617,6 +622,7 @@ window_level_less (const void *a, const void *b)
         [w release];
 
         [self update_net_client_list];
+        x_update_user_attention ();
 
         x_change_window_count (-1);
     }
@@ -674,6 +680,7 @@ window_level_less (const void *a, const void *b)
     x_ungrab_server ();
 
     [self update_net_client_list];
+    x_update_user_attention ();
 
     if (default_cursor == 0)
         default_cursor = XCreateFontCursor (x_dpy, XC_left_ptr);
