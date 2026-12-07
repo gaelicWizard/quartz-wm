@@ -208,6 +208,9 @@ enum resize_zone {
 - (void) x_focus_in;
 - (void) x_focus_out;
 - (unsigned) hit_test_frame:(X11Point)point;
+- (BOOL) client_can_move;
+- (unsigned) client_resize_edges:(unsigned)edges;
+- (XID) resize_cursor_for_edges:(unsigned)edges;
 - (unsigned) resize_edges_for_window:(Window)xwindow_id;
 - (void) do_close:(Time)timestamp;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;

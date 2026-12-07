@@ -287,6 +287,7 @@ x_init (void)
     atoms.net_wm_action_shade = XInternAtom (x_dpy, "_NET_WM_ACTION_SHADE", False);
     atoms.net_wm_allowed_actions = XInternAtom (x_dpy, "_NET_WM_ALLOWED_ACTIONS", False);
     atoms.net_wm_icon = XInternAtom (x_dpy, "_NET_WM_ICON", False);
+    atoms.net_wm_moveresize = XInternAtom (x_dpy, "_NET_WM_MOVERESIZE", False);
     atoms.net_wm_name = XInternAtom (x_dpy, "_NET_WM_NAME", False);
     atoms.net_wm_state = XInternAtom (x_dpy, "_NET_WM_STATE", False);
     atoms.net_wm_state_fullscreen = XInternAtom (x_dpy, "_NET_WM_STATE_FULLSCREEN", False);
@@ -1144,6 +1145,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_ALLOWED_ACTIONS";
     if(atom == atoms.net_wm_icon)
         return "_NET_WM_ICON";
+    if(atom == atoms.net_wm_moveresize)
+        return "_NET_WM_MOVERESIZE";
     if(atom == atoms.net_wm_name)
         return "_NET_WM_NAME";
     if(atom == atoms.net_wm_state)

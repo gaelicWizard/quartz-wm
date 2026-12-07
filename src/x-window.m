@@ -947,6 +947,14 @@ static const struct {
 
 static XID resize_zone_cursor[RESIZE_ZONE_COUNT];
 
+static XID
+zone_cursor (int i)
+{
+    if (resize_zone_cursor[i] == 0)
+        resize_zone_cursor[i] = XCreateFontCursor (x_dpy, resize_zone_info[i].cursor_shape);
+    return resize_zone_cursor[i];
+}
+
 static void decode_size_hints (XSizeHints *hints, int base[2], int min[2], int max[2], int inc[2]);
 
 /* Return the rect of zone Z in the frame OR. Without corner zones, the edge zones run the full length of the edge. */
@@ -1045,6 +1053,40 @@ resize_zone_region (int z)
         return 0;
 
     return [self allowed_resize_edges];
+}
+
+/* Return YES when a client can start a move or resize of this window with _NET_WM_MOVERESIZE. */
+- (BOOL) accepts_client_drag
+{
+    return _reparented && _frame_id != 0 && !_removed && !_deleted && !_minimized && !_animating
+           && !_collapsed_with_parent && !_hidden && !_unmapped && !_fullscreen;
+}
+
+/* Return YES when a client can move this window with _NET_WM_MOVERESIZE. */
+- (BOOL) client_can_move
+{
+    return [self accepts_client_drag] && _movable;
+}
+
+/* Return the part of EDGES that a client can resize with _NET_WM_MOVERESIZE. */
+- (unsigned) client_resize_edges:(unsigned)edges
+{
+    if (![self accepts_client_drag] || _shaded)
+        return 0;
+
+    return edges & [self allowed_resize_edges];
+}
+
+/* Return the resize zone cursor for EDGES, or None when no zone resizes EDGES. */
+- (XID) resize_cursor_for_edges:(unsigned)edges
+{
+    for (int i = 0; i < RESIZE_ZONE_COUNT; i++)
+    {
+        if (resize_zone_info[i].edges == edges)
+            return zone_cursor (i);
+    }
+
+    return None;
 }
 
 /* Set the input shape of zone I at R, in frame coordinates. Cut out the title-bar buttons, so that a click on a
@@ -1159,13 +1201,10 @@ resize_zone_region (int z)
         {
             XSetWindowAttributes attr;
 
-            if (resize_zone_cursor[i] == 0)
-                resize_zone_cursor[i] = XCreateFontCursor (x_dpy, resize_zone_info[i].cursor_shape);
-
             /* The frame redirects the map of its children. */
             attr.override_redirect = True;
             attr.win_gravity = resize_zone_info[i].gravity;
-            attr.cursor = resize_zone_cursor[i];
+            attr.cursor = zone_cursor (i);
             _resize_zone_id[i] = XCreateWindow (x_dpy, _frame_id, r.x, r.y, r.width, r.height,
                                                 0, 0, InputOnly, CopyFromParent,
                                                 CWOverrideRedirect | CWWinGravity | CWCursor, &attr);

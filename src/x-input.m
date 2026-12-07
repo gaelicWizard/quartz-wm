@@ -30,6 +30,7 @@
 #import "x-screen.h"
 #import "x-window.h"
 #include "frame.h"
+#include "moveresize.h"
 #include "utils.h"
 
 #include <CoreFoundation/CFSocket.h>
@@ -48,7 +49,7 @@ extern BOOL _proxy_pb;
 #define DOUBLE_CLICK_TIME 250
 
 #define BUTTON_MASK \
-(Button1Mask | Button2Mask | Button3Mask | Button4Mask | Button5Mask)
+(Button1Mask | Button2Mask | Button3Mask)
 
 CFRunLoopSourceRef x_dpy_source;
 
@@ -66,6 +67,7 @@ static struct {
     unsigned dragging :1;
     unsigned clicking :1;
     unsigned resizing :1;
+    unsigned client_grab :1;		/* set while a _NET_WM_MOVERESIZE drag holds an active pointer grab */
 } pointer_state;
 
 /* Timestamp when the X server last told us it's active */
@@ -109,6 +111,16 @@ end_drag_with_redraw (BOOL redraw)
     BOOL was_dragging = pointer_state.dragging;
     BOOL was_resizing = pointer_state.resizing;
     xp_native_window_id drag_osx_id = pointer_state.drag_osx_id;
+
+    /* XUngrabPointer releases any grab of this client, the implicit grab of a frame press too. Ungrab only our own
+     * active grab.
+     */
+    if (pointer_state.client_grab)
+    {
+        XUngrabPointer (x_dpy, CurrentTime);
+        pointer_state.down_id = None;
+        pointer_state.client_grab = NO;
+    }
 
     pointer_state.dragging = NO;
     pointer_state.resizing = NO;
@@ -244,6 +256,102 @@ resize_step (x_window *w, X11Point p)
     [w set_resizing_title:r];
 }
 
+/* EWMH _NET_WM_MOVERESIZE. The client released its own grab before it sent the message, so take an active grab on the
+ * frame. Then the frame gets the motion and the release, as after a press on the frame. The button test after the grab
+ * catches a release that came before the grab.
+ */
+static void
+start_client_drag (x_window *w, const XClientMessageEvent *e)
+{
+    long direction = e->data.l[2];
+    unsigned edges = 0;
+    XID cursor = None;
+    Window root, child;
+    int x, y, wx, wy, status;
+    unsigned int mask = 0;
+    X11Point press, pointer;
+
+    /* x_get_window also maps the frame, tracking and zone ids. The message names the client window. */
+    if (e->window != w->_id)
+        return;
+
+    if (direction == NET_WM_MOVERESIZE_CANCEL)
+    {
+        if (pointer_state.client_grab && pointer_state.drag_id == w->_id)
+            end_drag ();
+        return;
+    }
+
+    /* No keyboard move or resize. */
+    if (direction != NET_WM_MOVERESIZE_MOVE && qwm_net_wm_moveresize_edges (direction) == 0)
+        return;
+
+    /* A press on our own frame or zone is in progress. The client did not get that press, and a grab now would take
+     * over our implicit grab. The press of a frame or zone that is gone does not count.
+     */
+    if (pointer_state.dragging || pointer_state.resizing
+        || (pointer_state.down_id != None && x_get_window (pointer_state.down_id) != nil))
+        return;
+
+    if (direction == NET_WM_MOVERESIZE_MOVE)
+    {
+        if (![w client_can_move])
+            return;
+    }
+    else
+    {
+        edges = [w client_resize_edges:qwm_net_wm_moveresize_edges (direction)];
+        if (edges == 0)
+            return;
+        cursor = [w resize_cursor_for_edges:edges];
+    }
+
+    /* After the grab, a release goes to the frame. A click count left from a title-bar double click would then shade
+     * or minimize the window.
+     */
+    reset_press (nil);
+
+    status = XGrabPointer (x_dpy, w->_frame_id, False,
+                           ButtonPressMask | ButtonReleaseMask | PointerMotionMask | PointerMotionHintMask,
+                           GrabModeAsync, GrabModeAsync, None, cursor, CurrentTime);
+    if (status != GrabSuccess)
+    {
+        DB ("_NET_WM_MOVERESIZE: XGrabPointer on 0x%lx failed: %d", w->_frame_id, status);
+        return;
+    }
+
+    if (w->_removed
+        || !XQueryPointer (x_dpy, w->_frame_id, &root, &child, &x, &y, &wx, &wy, &mask)
+        || w->_removed
+        || !qwm_net_wm_moveresize_button_held (e->data.l[3], mask))
+    {
+        XUngrabPointer (x_dpy, CurrentTime);
+        return;
+    }
+
+    /* The window follows the pointer from the press point. A press point off the window makes the window jump. */
+    pointer = X11PointMake (x, y);
+    press = X11PointMake (e->data.l[0], e->data.l[1]);
+    if (!X11RectContainsPoint (w->_current_frame, press))
+        press = pointer;
+
+    pointer_state.client_grab = YES;
+    pointer_state.down_id = w->_frame_id;
+    pointer_state.down_location = press;
+
+    /* The client applied its own drag threshold. */
+    if (direction == NET_WM_MOVERESIZE_MOVE)
+    {
+        begin_move (w);
+        move_step (w, pointer);
+    }
+    else
+    {
+        begin_resize (w, edges);
+        resize_step (w, pointer);
+    }
+}
+
 static void *
 list_next (x_list *lst, void *item)
 {
@@ -337,6 +445,13 @@ x_event_button (XButtonEvent *e)
             if (buttons_pressed (e->state) == 0)
             {
                 /* First button press */
+
+                if (pointer_state.client_grab)
+                {
+                    /* The press arrived here only because our active grab was still held after a missed release. */
+                    end_drag ();
+                    return;
+                }
 
                 end_drag ();
 
@@ -576,6 +691,8 @@ static void x_event_client_message (XClientMessageEvent *e) {
         [w focus:x_current_timestamp ()];
     } else if(e->message_type == atoms.net_close_window) {
         [w do_close:x_current_timestamp ()];
+    } else if(e->message_type == atoms.net_wm_moveresize) {
+        start_client_drag (w, e);
     } else if(e->message_type == atoms.net_moveresize_window) {
         [w do_net_moveresize:e->data.l[0] x:e->data.l[1] y:e->data.l[2] width:e->data.l[3] height:e->data.l[4]];
     } else if(e->message_type == atoms.net_wm_state) {
