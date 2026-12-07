@@ -918,13 +918,15 @@ static BOOL prefs_get_bool (CFStringRef key, BOOL def) {
     return ok ? (BOOL) ret : def;
 }
 
-static int prefs_get_int (CFStringRef key, BOOL def) {
-    int ret;
+static int prefs_get_int (CFStringRef key, int def) {
+    CFIndex ret;
     Boolean ok;
 
     ret = CFPreferencesGetAppIntegerValue (key, app_prefs_domain_cfstr, &ok);
 
-    return ok ? (BOOL) ret : def;
+    if (!ok)
+        return def;
+    return ret > INT_MAX ? INT_MAX : ret < INT_MIN ? INT_MIN : (int) ret;
 }
 
 static inline void prefs_read(void) {
