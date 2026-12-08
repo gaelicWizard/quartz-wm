@@ -96,6 +96,7 @@
 - (void) uncollapse_transients;
 - (NSString *) resizing_title;
 - (NSString *) title;
+- (void) title_changed;
 - (X11Rect) validate_frame_rect:(X11Rect)r
                       from_user:(BOOL)uflag constrain:(BOOL)cflag;
 - (X11Rect) frame_inner_rect:(X11Rect)or;
@@ -1542,6 +1543,13 @@ attention_title (NSString *title)
     return _title;
 }
 
+/* Redraw the frame and update the Window menu after a title or status mark change. */
+- (void) title_changed
+{
+    [self decorate];
+    x_update_window_in_menu (self);
+}
+
 - (void) update_wm_name
 {
     NSString *new_;
@@ -1568,8 +1576,7 @@ attention_title (NSString *title)
     [_title release];
     _title = [new_ retain];
 
-    [self decorate];
-    x_update_window_in_menu (self);
+    [self title_changed];
 }
 
 - (void) update_wm_protocols
@@ -2316,8 +2323,7 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     _attention_published = level;
 
     DB("window 0x%lx attention level %d", _id, (int) level);
-    [self decorate];
-    x_update_window_in_menu (self);
+    [self title_changed];
     if (_adopted)
         x_update_user_attention ();
 }
@@ -3477,8 +3483,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if (!_removed && _ping.pending && _ping.serial == serial)
     {
         _ping.not_responding = YES;
-        [self decorate];
-        x_update_window_in_menu (self);
+        [self title_changed];
 
         DB("w:%lx does not respond", _id);
 
@@ -3501,8 +3506,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     {
         _ping.not_responding = NO;
         qwm_force_quit_cancel (_id);
-        [self decorate];
-        x_update_window_in_menu (self);
+        [self title_changed];
         DB("w:%lx responds again", _id);
     }
 }
