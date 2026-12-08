@@ -2557,6 +2557,10 @@ estimate_title_height (Window xwindow_id)
     if ((_frame_attr & XP_FRAME_ATTR_CLOSE_BOX) && ![self has_modal_descendents]) {
         _atoms[n_atoms++] = atoms.net_wm_action_close;
     }
+    if (qwm_layer_allowed (_type_level)) {
+        _atoms[n_atoms++] = atoms.net_wm_action_above;
+        _atoms[n_atoms++] = atoms.net_wm_action_below;
+    }
 
     XChangeProperty (x_dpy, _id, atoms.net_wm_allowed_actions, atoms.atom,
                      32, PropModeReplace, (unsigned char *) _atoms, n_atoms);
