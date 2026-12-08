@@ -56,6 +56,8 @@ when the user last acted in it (_NET_WM_USER_TIME).
 A new window whose time is older than the last user action in X11, or older
 than the time the user left X11, gets no focus and shows (Needs Attention).
 If X11 is not the active application, the X11 icon in the Dock then bounces.
+The same rule applies when an application asks to activate a window
+(_NET_ACTIVE_WINDOW).
 A window that sets the time to 0 gets no focus and no mark.
 A window without the time gets focus as before.
 .Sh CUSTOMIZATION

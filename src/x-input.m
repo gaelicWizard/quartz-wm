@@ -736,7 +736,18 @@ static void x_event_client_message (XClientMessageEvent *e) {
         if (e->data.l[0] == IconicState)
             [w do_collapse];
     } else if(e->message_type == atoms.net_active_window) {
-        [w activate:x_current_timestamp ()];
+        x_window *active = x_get_active_window ();
+        BOOL from_active = x_get_is_active () && active != nil && active->_focused
+            && e->data.l[2] != 0 && (Window) (uint32_t) e->data.l[2] == active->_id;
+        qwm_activate d = qwm_user_time_activate (x_get_user_time (), e->data.l[0], (uint32_t) e->data.l[1],
+                                                 from_active, x_get_is_active ());
+
+        DB("_NET_ACTIVE_WINDOW 0x%lx source %ld time %u requestor 0x%lx decision %d", w->_id, e->data.l[0],
+           (uint32_t) e->data.l[1], (unsigned long) (uint32_t) e->data.l[2], (int) d);
+        if (d == QWM_ACTIVATE_HONOR)
+            [w activate:x_current_timestamp ()];
+        else
+            [w set_demands_attention:YES];
     } else if(e->message_type == atoms.net_close_window) {
         /* EWMH 4.1: data.l[0] is the timestamp of the request. Any client can send it. */
         [w do_close:(Time) (uint32_t) e->data.l[0] user:NO];
