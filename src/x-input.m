@@ -905,7 +905,10 @@ x_event_focus (XFocusChangeEvent *e)
 {
     x_window *w = x_get_window (e->window);
 
-    if (e->detail == NotifyPointer || w == nil)
+    /* A keyboard grab (e.g., for a popup menu) does not move focus; real focus changes during a grab arrive as
+     * NotifyWhileGrabbed.
+     */
+    if (e->detail == NotifyPointer || e->mode == NotifyGrab || e->mode == NotifyUngrab || w == nil)
         return;
 
     if (e->type == FocusIn)
