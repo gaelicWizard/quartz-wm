@@ -217,7 +217,7 @@ struct qwm_ping {
     x_window *_transient_for;
     x_list *_transients;
 
-    /* Stored _NET_WM_STATE */
+    /* Stored _NET_WM_STATE (-1 before the first write) */
     long _net_wm_state_atoms[32];
     int _net_wm_state_n_atoms;
 

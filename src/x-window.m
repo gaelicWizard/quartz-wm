@@ -652,6 +652,8 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Setup our look */
     _frame_attr = 0;
+    /* Force an initial _NET_WM_STATE write to clear any stale value left by a previous WM. */
+    _net_wm_state_n_atoms = -1;
     _net_frame_extents_top = -1;
     [self update_frame];
     XSetWindowBorderWidth (x_dpy, _id, 0);
