@@ -809,6 +809,35 @@ x_get_user_time (void)
     return &user_time;
 }
 
+void
+x_note_inactive_time (Time t)
+{
+    qwm_user_time_set_inactive (&user_time, (uint32_t) t);
+}
+
+/* GTK copies the time of a WM_TAKE_FOCUS to _NET_WM_USER_TIME, and the value outlives an unmap. So a 0 on a window
+ * in this ring is quartz-wm's own CurrentTime, not a request of the client.
+ */
+static struct qwm_id_ring take_focus_zero;
+
+void
+x_note_take_focus_zero (Window xwindow_id)
+{
+    qwm_id_ring_note (&take_focus_zero, xwindow_id);
+}
+
+BOOL
+x_took_focus_zero (Window xwindow_id)
+{
+    return qwm_id_ring_has (&take_focus_zero, xwindow_id);
+}
+
+void
+x_forget_take_focus_zero (Window xwindow_id)
+{
+    qwm_id_ring_forget (&take_focus_zero, xwindow_id);
+}
+
 BOOL
 x_is_wm_owned_window (Window xwindow_id)
 {

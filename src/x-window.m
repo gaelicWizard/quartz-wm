@@ -553,6 +553,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 }
 
 - (x_window *) init_with_id:(Window)xwindow_id screen:screen initializing:(BOOL)flag {
+    qwm_map_focus decision;
+    BOOL iconic;
+
     self = [super init];
     if (self == nil)
         return nil;
@@ -641,23 +644,28 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     [self set_wm_state:NormalState];
     [self send_configure];
 
-    if (_wm_hints != NULL &&
-        _wm_hints->flags & StateHint &&
-        _wm_hints->initial_state == IconicState) {
+    /* The rules apply to a window that the client maps now. An adopted window existed before this quartz-wm. */
+    decision = flag ? QWM_MAP_FOCUS : [self map_focus_decision];
+    iconic = _wm_hints != NULL && (_wm_hints->flags & StateHint) && _wm_hints->initial_state == IconicState;
+
+    if (iconic)
         [self do_collapse];
-    } else {
-        /* FIXME: don't want to do this if user is typing someplace else? */
+    else if (decision == QWM_MAP_FOCUS)
         [self focus:CurrentTime];
-    }
 
     if(_in_window_menu) {
         _shortcut_index = x_allocate_window_shortcut ();
         x_add_window_to_menu (self);
     }
 
-    if(focus_on_new_window) {
-        XAppleWMSetFrontProcess(x_dpy);
-    }
+    if (focus_on_new_window && decision == QWM_MAP_FOCUS)
+        XAppleWMSetFrontProcess (x_dpy);
+
+    /* The client asked to be seen, but the user acts somewhere else. This comes after the window joins the Window
+     * menu, so the mark reaches its menu item.
+     */
+    if (!iconic && decision == QWM_MAP_REFUSE)
+        [self set_demands_attention:YES];
 
     /* We need to do update_parent again here, since we now have the CGWindow */
     [self update_parent];
@@ -2113,6 +2121,13 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     [self attention_changed:qwm_attention_seen (&_attention)];
 }
 
+- (void) set_demands_attention:(BOOL)flag
+{
+    [self attention_changed:qwm_attention_change_demands (&_attention,
+                                                          flag ? QWM_NET_WM_STATE_ADD : QWM_NET_WM_STATE_REMOVE,
+                                                          [self has_attention_now])];
+}
+
 /* EWMH honors the state of a window that asks to be mapped. update_net_wm_state_hints runs at each frame rebuild
  * and then sees quartz-wm's own writes, so the state is read here, once.
  */
@@ -2922,6 +2937,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
         e.xclient.data.l[1] = timestamp;
 
         XSendEvent (x_dpy, _id, False, 0, &e);
+        if (timestamp == CurrentTime)
+            x_note_take_focus_zero (_id);
+        else
+            x_forget_take_focus_zero (_id);
 
         changed = YES;
     }
@@ -3229,6 +3248,28 @@ adjust_frame_height (size_t height, int delta, int min_height)
     /* The error handler ignores a BadWindow for an id that x_get_window does not know. */
     if (utw != None)
         XSelectInput (x_dpy, utw, PropertyChangeMask | StructureNotifyMask);
+}
+
+- (BOOL) read_user_time:(uint32_t *)t
+{
+    long data;
+    Window xwindow_id = _user_time_window != None ? _user_time_window : _id;
+
+    if (x_get_property_head (xwindow_id, atoms.net_wm_user_time, &data, 1, 1) != 1)
+        return NO;
+
+    *t = (uint32_t) data;
+    return YES;
+}
+
+- (qwm_map_focus) map_focus_decision
+{
+    uint32_t t = 0;
+    BOOL has = [self read_user_time:&t];
+    qwm_map_focus d = qwm_user_time_map (x_get_user_time (), has, t, x_took_focus_zero (_id), x_get_is_active ());
+
+    DB("window 0x%lx user time %s%u decision %d", _id, has ? "" : "none ", t, (int) d);
+    return d;
 }
 
 - (void) drop_user_time_window

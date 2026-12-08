@@ -757,11 +757,14 @@ x_event_destroy_notify (XDestroyWindowEvent *e)
 {
     x_window *w;
 
-    /* A managed client window can also be the user-time window of another client. Any client can send a
-     * DestroyNotify to the root.
+    /* A managed client window can also be the user-time window of another client, and the client can reuse the id.
+     * Any client can send a DestroyNotify to the root.
      */
     if (!e->send_event)
+    {
         x_forget_user_time_window (e->window);
+        x_forget_take_focus_zero (e->window);
+    }
 
     w = x_get_window (e->window);
     if (w == nil || e->window != w->_id)
@@ -790,9 +793,20 @@ x_event_map_request (XMapRequestEvent *e)
     else
     {
         /* Remapping a window is the signal to make it become non-iconic. */
+        qwm_map_focus decision = [w map_focus_decision];
+
+        if (w->_removed)
+            return;
 
         w->_unmapped = NO;
-        [w activate:CurrentTime];
+        if (decision == QWM_MAP_FOCUS)
+            [w activate:CurrentTime];
+        else
+        {
+            [w show];
+            if (decision == QWM_MAP_REFUSE)
+                [w set_demands_attention:YES];
+        }
     }
 }
 
@@ -1148,6 +1162,7 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
             case AppleWMIsInactive:
                 end_drag ();
                 reset_press (pointer_state.down_id != None ? x_get_window (pointer_state.down_id) : nil);
+                x_note_inactive_time (e->time);
                 x_set_is_active (NO);
                 break;
 

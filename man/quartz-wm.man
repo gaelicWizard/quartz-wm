@@ -49,6 +49,15 @@ This option can be used to override the domain used to read preferences
 from.  This is useful if you want to have multiple X11.apps running at
 the same time.
 .El
+.Sh FOCUS STEALING PREVENTION
+An application can tell
+.Nm
+when the user last acted in it (_NET_WM_USER_TIME).
+A new window whose time is older than the last user action in X11, or older
+than the time the user left X11, gets no focus and shows (Needs Attention).
+If X11 is not the active application, the X11 icon in the Dock then bounces.
+A window that sets the time to 0 gets no focus and no mark.
+A window without the time gets focus as before.
 .Sh CUSTOMIZATION
 .Nm
 can be customized using the
@@ -72,8 +81,11 @@ mode of clicking in them.
 Disables the default behavior of swallowing window-activating mouse events.
 .It defaults write __bundle_id_prefix__.X11 wm_limit_size -bool true
 Limit the size of each window to the size of the current head.
-.It defaults write __bundle_id_prefix__.x11 wm_focus_on_new_window -bool false
+.It defaults write __bundle_id_prefix__.X11 wm_focus_on_new_window -bool false
 Don't tell X11.app to take focus when a new X11 window is created.
+The rules in
+.Sx FOCUS STEALING PREVENTION
+apply whatever this key is set to.
 .It defaults write __bundle_id_prefix__.X11 wm_window_shading -bool true
 Enables double clicking on a titlebar to shade the window
 .It defaults write __bundle_id_prefix__.X11 wm_auto_quit -bool true

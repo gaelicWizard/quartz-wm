@@ -79,4 +79,19 @@ extern qwm_map_focus qwm_user_time_map (const struct qwm_user_time *u, int has_u
 extern qwm_activate qwm_user_time_activate (const struct qwm_user_time *u, long source, uint32_t timestamp,
                                             int from_active_window, int xquartz_active);
 
+/* The last distinct window ids that got a WM_TAKE_FOCUS with CurrentTime, oldest first. */
+#define QWM_ID_RING_SIZE 64
+
+struct qwm_id_ring {
+    unsigned long ids[QWM_ID_RING_SIZE];
+    unsigned n;
+};
+
+/* Make ID the newest entry. A full ring drops its oldest entry. 0 is never stored. */
+extern void qwm_id_ring_note (struct qwm_id_ring *r, unsigned long id);
+
+extern int qwm_id_ring_has (const struct qwm_id_ring *r, unsigned long id);
+
+extern void qwm_id_ring_forget (struct qwm_id_ring *r, unsigned long id);
+
 #endif /* QWM_USERTIME_H */

@@ -210,6 +210,48 @@ test_activate (void)
     CHECK(qwm_user_time_activate (&u, 1, 0x50000000u - FAR, 0, 1) == QWM_ACTIVATE_HONOR);
 }
 
+static void
+test_ring (void)
+{
+    struct qwm_id_ring r = {{0}, 0};
+    unsigned long id;
+    int i;
+
+    qwm_id_ring_note (&r, 0);
+    CHECK(r.n == 0);
+    CHECK(!qwm_id_ring_has (&r, 0));
+
+    for (id = 1; id <= QWM_ID_RING_SIZE; id++)
+        qwm_id_ring_note (&r, id);
+    CHECK(r.n == QWM_ID_RING_SIZE);
+    CHECK(qwm_id_ring_has (&r, 1) && qwm_id_ring_has (&r, QWM_ID_RING_SIZE));
+
+    /* A 65th id drops the oldest. */
+    qwm_id_ring_note (&r, 100);
+    CHECK(r.n == QWM_ID_RING_SIZE);
+    CHECK(!qwm_id_ring_has (&r, 1));
+    CHECK(qwm_id_ring_has (&r, 2) && qwm_id_ring_has (&r, 100));
+
+    /* A repeated id is stored once and pushes no other id out. */
+    for (i = 0; i < 100; i++)
+        qwm_id_ring_note (&r, 100);
+    CHECK(r.n == QWM_ID_RING_SIZE);
+    CHECK(qwm_id_ring_has (&r, 2));
+
+    /* A note of an old id makes it the newest, so the next new id drops another one. */
+    qwm_id_ring_note (&r, 2);
+    qwm_id_ring_note (&r, 101);
+    CHECK(qwm_id_ring_has (&r, 2));
+    CHECK(!qwm_id_ring_has (&r, 3));
+
+    qwm_id_ring_forget (&r, 2);
+    CHECK(!qwm_id_ring_has (&r, 2));
+    CHECK(r.n == QWM_ID_RING_SIZE - 1);
+    CHECK(r.ids[r.n - 1] == 101);
+    qwm_id_ring_forget (&r, 2);
+    CHECK(r.n == QWM_ID_RING_SIZE - 1);
+}
+
 int
 main (void)
 {
@@ -219,6 +261,7 @@ main (void)
     test_note_reported ();
     test_map ();
     test_activate ();
+    test_ring ();
 
     if (failures)
     {

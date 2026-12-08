@@ -24,6 +24,8 @@
 
 #include "usertime.h"
 
+#include <string.h>
+
 int
 qwm_time_before (uint32_t a, uint32_t b)
 {
@@ -155,4 +157,55 @@ qwm_user_time_activate (const struct qwm_user_time *u, long source, uint32_t tim
         return QWM_ACTIVATE_REFUSE;
 
     return QWM_ACTIVATE_HONOR;
+}
+
+void
+qwm_id_ring_note (struct qwm_id_ring *r, unsigned long id)
+{
+    if (id == 0)
+        return;
+
+    /* A refocus of one window must not push the other windows out. */
+    qwm_id_ring_forget (r, id);
+
+    if (r->n == QWM_ID_RING_SIZE)
+    {
+        memmove (&r->ids[0], &r->ids[1], (QWM_ID_RING_SIZE - 1) * sizeof (r->ids[0]));
+        r->n--;
+    }
+
+    r->ids[r->n++] = id;
+}
+
+int
+qwm_id_ring_has (const struct qwm_id_ring *r, unsigned long id)
+{
+    unsigned i;
+
+    if (id == 0)
+        return 0;
+
+    for (i = 0; i < r->n; i++)
+    {
+        if (r->ids[i] == id)
+            return 1;
+    }
+
+    return 0;
+}
+
+void
+qwm_id_ring_forget (struct qwm_id_ring *r, unsigned long id)
+{
+    unsigned i;
+
+    for (i = 0; i < r->n; i++)
+    {
+        if (r->ids[i] == id)
+        {
+            memmove (&r->ids[i], &r->ids[i + 1], (r->n - i - 1) * sizeof (r->ids[0]));
+            r->n--;
+            return;
+        }
+    }
 }

@@ -30,6 +30,7 @@
 #include "frame.h"
 #include "moveresize.h"
 #include "attention.h"
+#include "usertime.h"
 
 #include <X11/Xutil.h>
 
@@ -247,10 +248,12 @@ enum resize_zone {
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
 - (void) drop_user_time_window;
+- (qwm_map_focus) map_focus_decision;
 - (NSString *) menu_title;
 - (qwm_attention_level) published_attention_level;
 - (void) mark_adopted;
 - (void) refresh_attention_level;
+- (void) set_demands_attention:(BOOL)flag;
 - (void) clear_demands_at_withdraw;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;
