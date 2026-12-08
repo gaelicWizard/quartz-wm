@@ -2298,7 +2298,7 @@ estimate_title_height (Window xwindow_id)
     } else if(state == atoms.net_wm_state_fullscreen) {
         [self do_fullscreen:(mode == 1 || (mode == 2 && !_fullscreen))];
     } else if(state == atoms.net_wm_state_modal) {
-        _modal = (state == 1 || (mode == 2 && !_modal));
+        _modal = (mode == 1 || (mode == 2 && !_modal));
     }
 
     DB("update_net_wm_state_property from do_net_wm_state_change");
