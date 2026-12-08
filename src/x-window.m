@@ -2953,6 +2953,9 @@ adjust_frame_height (size_t height, int delta, int min_height)
 {
     TRACE ();
 
+    if (_removed)
+        return;
+
     /* Clear our own flag before asking our parent, so a client-supplied
      * WM_TRANSIENT_FOR cycle can't send us around this loop forever. */
     if (_collapsed_with_parent)

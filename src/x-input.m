@@ -715,7 +715,7 @@ static void x_event_client_message (XClientMessageEvent *e) {
         if (e->data.l[0] == IconicState)
             [w do_collapse];
     } else if(e->message_type == atoms.net_active_window) {
-        [w focus:x_current_timestamp ()];
+        [w activate:x_current_timestamp ()];
     } else if(e->message_type == atoms.net_close_window) {
         /* EWMH 4.1: data.l[0] is the timestamp of the request. Any client can send it. */
         [w do_close:(Time) (uint32_t) e->data.l[0] user:NO];
