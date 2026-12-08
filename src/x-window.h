@@ -109,6 +109,8 @@ struct qwm_ping {
     unsigned long _minimize_serial;
 
     NSString *_title;
+    NSString *_visible_name;		/* last _NET_WM_VISIBLE_NAME written, nil for none */
+    unsigned _visible_names_known :1;	/* a visible name decision ran for this window */
     int _shortcut_index;		/* 0 for unset */
 
     /* Cached title bar icon: premultiplied ARGB, or NULL. */
@@ -268,6 +270,8 @@ struct qwm_ping {
 - (void) do_close:(Time)timestamp user:(BOOL)user;
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
+- (void) update_visible_names;
+- (void) clear_visible_names;
 - (void) forget_sync_counter;
 + (void) sync_alarm_notify:(XSyncAlarmNotifyEvent *)e;
 - (void) drop_user_time_window;

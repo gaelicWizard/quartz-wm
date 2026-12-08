@@ -248,6 +248,16 @@ x_get_window_name (Window xwindow_id, Atom ewmh_atom, Atom icccm_atom)
     return ret;
 }
 
+void
+x_set_utf8_property (Window xwindow_id, Atom atom, const char *value)
+{
+    if (value == NULL)
+        XDeleteProperty (x_dpy, xwindow_id, atom);
+    else
+        XChangeProperty (x_dpy, xwindow_id, atom, atoms.utf8_string, 8, PropModeReplace,
+                         (const unsigned char *) value, (int) strlen (value));
+}
+
 uint32_t *
 qwm_icon_scale (const uint32_t *argb, unsigned int w, unsigned int h,
                 unsigned int max_size, unsigned int *out_w, unsigned int *out_h)

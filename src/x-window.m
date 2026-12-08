@@ -30,6 +30,7 @@
 #import "x-window.h"
 #include "frame.h"
 #include "utils.h"
+#include "names.h"
 #import "client-process.h"
 #import "force-quit.h"
 
@@ -616,6 +617,10 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     [self update_parent];
     [self update_wm_hints];
     [self read_initial_state];
+    /* Run the initial visible-name decision once initial name and attention properties are loaded,
+     * clearing any stale value left by a previous window manager.
+     */
+    [self update_visible_names];
     /* An adopted window is read later, outside the server grab. Otherwise read
      * now, so that the first frame draw has the icon. */
     if (flag)
@@ -1543,11 +1548,69 @@ attention_title (NSString *title)
     return _title;
 }
 
+/* Include status marks (which pagers should show), but omit the live resize suffix and shortcut prefix. */
+- (NSString *) visible_title
+{
+    return [self marked_title:_title != nil ? _title : @""];
+}
+
+/* Set or delete ATOM so it holds SHOWN when it differs from CLIENT; *PUBLISHED caches the last written value. */
+static void
+publish_visible_name (Window xwindow_id, Atom atom, BOOL known, NSString **published, NSString *client,
+                      NSString *shown)
+{
+    const char *want = qwm_visible_name ([client UTF8String], [shown UTF8String]);
+
+    switch (qwm_visible_name_op (known, [*published UTF8String], want))
+    {
+    case QWM_NAME_SET:
+        x_set_utf8_property (xwindow_id, atom, want);
+        [*published release];
+        *published = [[NSString alloc] initWithUTF8String:want];
+        DB ("w:%lx %s set", xwindow_id, str_for_atom (atom));
+        break;
+
+    case QWM_NAME_DELETE:
+        x_set_utf8_property (xwindow_id, atom, NULL);
+        [*published release];
+        *published = nil;
+        DB ("w:%lx %s delete", xwindow_id, str_for_atom (atom));
+        break;
+
+    case QWM_NAME_KEEP:
+        break;
+    }
+}
+
+- (void) update_visible_names
+{
+    /* A late event can arrive for a window already removed by the error handler. */
+    if (_removed || _deleted)
+        return;
+
+    publish_visible_name (_id, atoms.net_wm_visible_name, _visible_names_known, &_visible_name, _title,
+                          [self visible_title]);
+    _visible_names_known = YES;
+}
+
+- (void) clear_visible_names
+{
+    if (_visible_name != nil)
+    {
+        XDeleteProperty (x_dpy, _id, atoms.net_wm_visible_name);
+        [_visible_name release];
+        _visible_name = nil;
+    }
+    _visible_names_known = NO;
+}
+
 /* Redraw the frame and update the Window menu after a title or status mark change. */
 - (void) title_changed
 {
     [self decorate];
     x_update_window_in_menu (self);
+    if (_visible_names_known)
+        [self update_visible_names];
 }
 
 - (void) update_wm_name
@@ -3385,6 +3448,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
     if(_title != NULL)
         [_title release];
+    [_visible_name release];
 
     if(_n_colormap_windows > 0)
         XFree (_colormap_windows);

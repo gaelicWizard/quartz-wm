@@ -251,6 +251,7 @@ struct atoms_struct_t {
     Atom net_wm_sync_request_counter;
     Atom net_wm_user_time;
     Atom net_wm_user_time_window;
+    Atom net_wm_visible_name;
     Atom net_wm_window_type;
     Atom net_wm_window_type_combo;
     Atom net_wm_window_type_desktop;

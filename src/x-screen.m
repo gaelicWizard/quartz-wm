@@ -1187,6 +1187,8 @@ transient_tree (x_window *w)
 
         w->_removed = YES;
         [w cancel_ping];
+        /* All unmanage paths end here; BadWindow on a destroyed window is ignored by x_error_handler. */
+        [w clear_visible_names];
         [w forget_sync_counter];
         [w drop_user_time_window];
         [w reparent_out];
