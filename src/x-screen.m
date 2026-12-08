@@ -56,6 +56,8 @@ static XID default_cursor;
 // $ grep _NET_ *.m | sed -e 's/.*\("_NET_[A-Z_]*"\).*/    \1,/' | sort | uniq
 //
 // Do not add _NET_WM_ICON to this list. -net_wm_init appends it at run time, only when the title bar can show it.
+// Do not add _NET_WM_SYNC_REQUEST or _NET_WM_SYNC_REQUEST_COUNTER here; -net_wm_init appends them when SYNC and
+// X-Resource are available.
 
 static const char *net_wm_supported[] = {
     "_NET_ACTIVE_WINDOW",
@@ -935,13 +937,21 @@ window_level_less (const void *a, const void *b)
                            type:"WINDOW" length:1 data:&data];
 
         n = sizeof (net_wm_supported) / sizeof (net_wm_supported[0]);
-        supported_atoms = alloca ((n + 1) * sizeof (long));
+        /* Room for the optional atoms below: one icon atom, two sync atoms. */
+        supported_atoms = alloca ((n + 3) * sizeof (long));
 
         for (i = 0; i < n; i++)
             supported_atoms[i] = XInternAtom (x_dpy, net_wm_supported[i], False);
 
         if (frame_icon_supported)
             supported_atoms[n++] = atoms.net_wm_icon;
+
+        /* Advertise basic sync request support when SYNC and X-Resource are available. */
+        if (x_sync_supported && xres_client_ids)
+        {
+            supported_atoms[n++] = atoms.net_wm_sync_request;
+            supported_atoms[n++] = atoms.net_wm_sync_request_counter;
+        }
 
         [self set_root_property:"_NET_SUPPORTED"
                            type:"ATOM" length:n data:supported_atoms];
