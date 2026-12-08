@@ -9,6 +9,7 @@ quartz_wm_sources = [
     'icon.c',
     'main.m',
     'moveresize.c',
+    'usertime.c',
     'utils.m',
     'x-input.m',
     'x-list.c',

@@ -33,3 +33,10 @@ attention_test = executable(
     include_directories: include_directories('../src'),
 )
 test('attention', attention_test)
+
+usertime_test = executable(
+    'usertime-test',
+    ['usertime-test.c', '../src/usertime.c'],
+    include_directories: include_directories('../src'),
+)
+test('usertime', usertime_test)
