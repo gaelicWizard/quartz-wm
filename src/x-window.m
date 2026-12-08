@@ -2289,7 +2289,7 @@ estimate_title_height (Window xwindow_id)
             [self do_maximize];
         else if(maximized)
             [self do_zoom];
-    } if(state == atoms.net_wm_state_sticky) {
+    } else if(state == atoms.net_wm_state_sticky) {
         if(mode == 1 || (mode == 2 && _frame_behavior != XP_FRAME_CLASS_BEHAVIOR_STATIONARY))
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_STATIONARY;
         else
