@@ -29,6 +29,7 @@
 #include "utils.h"
 #include "quartz-wm.h"
 #include "icon.h"
+#include "names.h"
 
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
@@ -139,79 +140,110 @@ x_get_text_property_head (Window xwindow_id, Atom atom, char *buf, size_t size)
     return ret;
 }
 
-NSString *
-x_get_string_property (Window xwindow_id, Atom atom)
+/* Read at most QWM_NAME_MAX_BYTES of a format-8 property in one request. Set *TRUNCATED if more bytes remain.
+ * Caller frees the returned buffer with XFree.
+ */
+static unsigned char *
+get_name_property (Window xwindow_id, Atom atom, Atom *type, unsigned long *nitems, int *truncated)
 {
-    Atom type;
     int format;
-    unsigned long nitems;
-    unsigned char *data = 0;
-    NSString *ret = nil;
+    unsigned long bytes_after;
+    unsigned char *data = NULL;
 
-    do {
-        long long_length = 32;
-        u_long bytes_after;
-        while (1)
-        {
-            if (data != NULL)
-                XFree (data);
+    if (XGetWindowProperty (x_dpy, xwindow_id, atom, 0, QWM_NAME_MAX_BYTES / 4, False, AnyPropertyType, type,
+                            &format, nitems, &bytes_after, &data) != Success)
+        return NULL;
 
-            if (XGetWindowProperty (x_dpy, xwindow_id, atom, 0, long_length, False,
-                                    AnyPropertyType, &type, &format,
-                                    &nitems, &bytes_after, &data) != Success)
-                return nil;
-            if (type == None)
-                return nil;
-            if (bytes_after == 0)
-                break;
-            long_length += (bytes_after / sizeof(unsigned long)) + 1;
-        }
-    } while (0);
-
-    if (format == 8) {
-        if (type == atoms.utf8_string)
-            ret = [NSString stringWithUTF8String:(char *) data];
-        else
-            ret = [NSString stringWithCString:(char *) data encoding:NSASCIIStringEncoding];
+    if (*type == None || format != 8 || data == NULL)
+    {
+        if (data != NULL)
+            XFree (data);
+        return NULL;
     }
 
-    XFree (data);
+    *truncated = bytes_after != 0;
+    return data;
+}
 
-    return ret;
+/* Decode UTF-8 from DATA up to the first NUL, dropping a trailing incomplete sequence if TRUNCATED, or return nil. */
+static NSString *
+utf8_name (const unsigned char *data, unsigned long nitems, int truncated)
+{
+    long len = qwm_utf8_text_len ((const char *) data, nitems, truncated);
+
+    if (len < 0)
+        return nil;
+    return [[[NSString alloc] initWithBytes:data length:len encoding:NSUTF8StringEncoding] autorelease];
 }
 
 NSString *
 x_get_window_name (Window xwindow_id, Atom ewmh_atom, Atom icccm_atom)
 {
-    XTextProperty prop;
-    NSString *ret;
+    Atom type;
+    unsigned long nitems;
+    int truncated;
+    unsigned char *data;
+    NSString *ret = nil;
 
-    ret = x_get_string_property (xwindow_id, ewmh_atom);
-    if (ret != nil)
-        return ret;
-
-    prop.value = NULL;
-    if (XGetTextProperty (x_dpy, xwindow_id, &prop, icccm_atom) && prop.value != NULL && prop.nitems > 0)
+    data = get_name_property (xwindow_id, ewmh_atom, &type, &nitems, &truncated);
+    if (data != NULL)
     {
+        if (type == atoms.utf8_string)
+            ret = utf8_name (data, nitems, truncated);
+        else
+        {
+            /* EWMH names are UTF8_STRING; for any other type, only plain ASCII has a safe encoding. */
+            size_t i, n = strnlen ((const char *) data, nitems);
+
+            for (i = 0; i < n; i++)
+                if (data[i] >= 0x80)
+                    break;
+            if (i == n)
+                ret = [[[NSString alloc] initWithBytes:data length:n encoding:NSASCIIStringEncoding] autorelease];
+        }
+        XFree (data);
+
+        if (ret != nil)
+            return ret;
+    }
+
+    data = get_name_property (xwindow_id, icccm_atom, &type, &nitems, &truncated);
+    if (data == NULL)
+        return nil;
+
+    /* utf8_name drops a trailing incomplete sequence on truncation, whereas Xlib conversion preserves it. */
+    if (nitems > 0 && type == atoms.utf8_string)
+        ret = utf8_name (data, nitems, truncated);
+    else if (nitems > 0)
+    {
+        XTextProperty prop;
         char **list = NULL;
         int err, count = 0;
 
-        prop.nitems = strlen ((char *) prop.value);
+        prop.value = data;
+        prop.encoding = type;
+        prop.format = 8;
+        prop.nitems = strnlen ((const char *) data, nitems);
+
         err = Xutf8TextPropertyToTextList (x_dpy, &prop, &list, &count);
 
         if (err >= Success)
         {
+            /* Encoding conversion can expand the string beyond the bytes originally read. */
             if (count > 0)
-                ret = [NSString stringWithUTF8String:list[0]];
+            {
+                size_t n = strlen (list[0]);
+
+                ret = utf8_name ((const unsigned char *) list[0], MIN (n, QWM_NAME_MAX_BYTES), n > QWM_NAME_MAX_BYTES);
+            }
             if (list != NULL)
                 XFreeStringList (list);
         }
         else
-            ret = [NSString stringWithUTF8String:(char *) prop.value];
+            ret = utf8_name (data, nitems, truncated);
     }
 
-    if (prop.value != NULL)
-        XFree (prop.value);
+    XFree (data);
 
     return ret;
 }
