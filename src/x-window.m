@@ -77,6 +77,12 @@
 - (x_list *) transient_group;
 - (x_list *) transient_descendants;
 - (BOOL) on_screen;
+- (void) compute_layer;
+- (void) layer_recompute:(int)old_level rank:(int)old_rank;
+- (void) raise_layer_group;
+- (void) layer_changed;
+- (void) change_layer:(int)mode below:(BOOL)below;
+- (void) restack_if_layer_changed;
 - (void) collapse_transients;
 - (void) uncollapse_transients;
 - (NSString *) resizing_title;
@@ -239,6 +245,11 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* The window leaves its frame. The next update_frame reads every hint again. */
     _frame_hints_stale = NO;
+
+    /* The frame goes away, so the unhide and uncollapse below must not restack it. The next frame gets its place
+     * from the raise in reparent_in.
+     */
+    _layer_restack_pending = NO;
 
     if(_minimized) {
         [self do_uncollapse_and_tell_dock:YES with_animation:NO];
@@ -590,7 +601,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     /* Window grouping hints */
     [self update_parent];
     [self update_wm_hints];
-    [self read_initial_attention];
+    [self read_initial_state];
     /* An adopted window is read later, outside the server grab. Otherwise read
      * now, so that the first frame draw has the icon. */
     if (flag)
@@ -2027,6 +2038,8 @@ window_type_table (int *n)
     }
     if(_frame_behavior == XP_FRAME_CLASS_BEHAVIOR_STATIONARY)
         _atoms[n_atoms++] = atoms.net_wm_state_sticky;
+    if(_layer.above)
+        _atoms[n_atoms++] = atoms.net_wm_state_above;
     if(_attention.demands)
         _atoms[n_atoms++] = atoms.net_wm_state_demands_attention;
 
@@ -2056,6 +2069,85 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     }
 
     return 0;
+}
+
+/* Apply the layer to _level. update_frame and a layer change both use it, so both give the same level. */
+- (void) compute_layer
+{
+    _level = qwm_layer_level (_type_level, _layer, NO);
+}
+
+- (int) layer_rank
+{
+    return qwm_layer_rank (_level, 0);
+}
+
+/* Raise the window without the rest of its transient group: raise also moves the parent of a dialog. */
+- (void) raise_layer_group
+{
+    [_screen raise_windows:&self count:1];
+}
+
+/* Send the new level and restack after a change that can move the layer. The caller saved the old values and called
+ * compute_layer.
+ */
+- (void) layer_recompute:(int)old_level rank:(int)old_rank
+{
+    /* remove_window:safe: removes a _removed window later, and its frame must not move. */
+    if (_removed || _deleted)
+        return;
+
+    /* The manage path sets the level after the first map. */
+    if (!_reparented || _frame_id == 0)
+        return;
+
+    if (_level != old_level)
+        XAppleWMSetWindowLevel (x_dpy, _frame_id, _level);
+
+    if ([self layer_rank] == old_rank)
+        return;
+
+    /* A window off screen takes its place when it comes back. */
+    if (![self on_screen])
+    {
+        _layer_restack_pending = YES;
+        return;
+    }
+
+    /* At a higher level the server puts the frame in front of its peers, so a raise adds no jump. Any other change
+     * only sorts, because a restack of the topmost X window brings it in front of all applications.
+     */
+    if (_level != old_level && qwm_layer_rank (_level, 0) > qwm_layer_rank (old_level, 0))
+        [self raise_layer_group];
+    else
+        [_screen restack_layers];
+}
+
+- (void) layer_changed
+{
+    int old_level = _level, old_rank = [self layer_rank];
+
+    if (_removed || _deleted)
+        return;
+
+    DB ("window 0x%lx above %u", _id, _layer.above);
+
+    [self update_net_wm_state_property];
+    [self compute_layer];
+    [self layer_recompute:old_level rank:old_rank];
+}
+
+- (void) change_layer:(int)mode below:(BOOL)below
+{
+    /* The type of the window already sets its layer. */
+    if (!qwm_layer_allowed (_type_level))
+    {
+        DB ("window 0x%lx cannot change layer", _id);
+        return;
+    }
+
+    if (qwm_layer_change (&_layer, below, mode))
+        [self layer_changed];
 }
 
 /* quartz-wm gives X focus to a new window also while XQuartz is inactive, so X focus alone does not prove that the
@@ -2130,11 +2222,25 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
 }
 
 /* EWMH honors the state of a window that asks to be mapped. update_net_wm_state_hints runs at each frame rebuild
- * and then sees quartz-wm's own writes, so the state is read here, once.
+ * and then sees quartz-wm's own writes, so the state is read here, once. Read before the first update_frame, which
+ * writes _NET_WM_STATE from the flags.
  */
-- (void) read_initial_attention
+- (void) read_initial_state
 {
-    if (property_head_holds (_id, atoms.net_wm_state, atoms.net_wm_state_demands_attention))
+    long state[32];
+    int i, n;
+    BOOL demands = NO;
+
+    n = x_get_property_head (_id, atoms.net_wm_state, state, 32, 0);
+    for (i = 0; i < n; i++)
+    {
+        if ((Atom) state[i] == atoms.net_wm_state_above)
+            qwm_layer_change (&_layer, 0, QWM_NET_WM_STATE_ADD);
+        else if ((Atom) state[i] == atoms.net_wm_state_demands_attention)
+            demands = YES;
+    }
+
+    if (demands)
     {
         qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_ADD, 0);
         [self attention_changed:NO];
@@ -2142,14 +2248,15 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
 }
 
 /* EWMH asks the WM to remove the state when the window is withdrawn, so that a remap does not ask again.
- * remove_window:safe: publishes the level.
+ * remove_window:safe: publishes the attention level.
  */
-- (void) clear_demands_at_withdraw
+- (void) clear_state_at_withdraw
 {
     if (_removed || _deleted)
         return;
-    if (!qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_REMOVE, 0))
+    if (!qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_REMOVE, 0) && !_layer.above)
         return;
+    _layer.above = 0;
     [self update_net_wm_state_property];
 }
 
@@ -2262,6 +2369,12 @@ estimate_title_height (Window xwindow_id)
     /* Return before update_frame: attention changes no frame geometry. */
     if (state == atoms.net_wm_state_demands_attention) {
         [self attention_changed:qwm_attention_change_demands (&_attention, mode, [self has_attention_now])];
+        return;
+    }
+
+    /* Return before update_frame: a layer change needs no frame rebuild. */
+    if (state == atoms.net_wm_state_above) {
+        [self change_layer:mode below:NO];
         return;
     }
 
@@ -2500,6 +2613,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
 - (void) update_frame
 {
     int old_level = _level;
+    int old_rank = [self layer_rank];
     int old_title_height = _frame_title_height;
     BOOL was_maximized = NO;
 
@@ -2538,6 +2652,15 @@ adjust_frame_height (size_t height, int delta, int min_height)
     [self update_size_hints]; // Can set !_resizable
     [self update_motif_hints];
     [self update_net_wm_type_hints];
+
+    /* The type of the window can now set its layer, and then the flags would contradict the level. */
+    _type_level = _level;
+    if (!qwm_layer_allowed (_type_level)) {
+        _layer.above = 0;
+        _layer.below = 0;
+    }
+    [self compute_layer];
+
     [self update_net_wm_state_hints];
 
     /* Handle determined properties */
@@ -2607,8 +2730,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
             XAppleWMSetWindowLevel(x_dpy, _frame_id, _level);
 
             [self relink_transients:transients];
-        } else if(_level != old_level) {
-            XAppleWMSetWindowLevel(x_dpy, _frame_id, _level);
+        } else {
+            [self layer_recompute:old_level rank:old_rank];
         }
 
         [self decorate];
@@ -2861,6 +2984,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
         return;
 
     _pending_raise = NO;
+    _layer_restack_pending = NO;
 
     group = [self transient_group];
     order = x_list_remove ([_screen stacking_order:group], self);
@@ -3387,6 +3511,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if (!success) {
         _minimized = NO;
         _minimized_osx_id = XP_NULL_NATIVE_WINDOW_ID;
+        [self restack_if_layer_changed];
         [self apply_stale_frame_hints];
         return;
     }
@@ -3476,6 +3601,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     {
         XMapWindow (x_dpy, _frame_id);
         [self decorate];
+        [self restack_if_layer_changed];
     }
 
     [self set_wm_state:NormalState];
@@ -3801,6 +3927,18 @@ adjust_frame_height (size_t height, int delta, int min_height)
     [self map_unmap_client];
 }
 
+/* The frame is back after a layer change. A raise of another window can sort it into place in the list while it is
+ * away, so force it into the restack. A client can also bring a window back, so it comes in front only while XQuartz
+ * is active.
+ */
+- (void) restack_if_layer_changed
+{
+    if (!_layer_restack_pending)
+        return;
+    _layer_restack_pending = NO;
+    [_screen restack_layers_forcing:self raise:x_get_is_active ()];
+}
+
 - (void) do_unhide
 {
     if (!_hidden)
@@ -3816,6 +3954,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     {
         XMapWindow (x_dpy, _frame_id);
         [self decorate];
+        [self restack_if_layer_changed];
     }
 
     [self apply_stale_frame_hints];

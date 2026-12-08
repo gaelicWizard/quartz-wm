@@ -326,38 +326,120 @@ window_level_less (const void *a, const void *b)
 
 /* FLAGS has one entry for each window of the sorted _stacking_list, with QWM_RS_MOVED, QWM_RS_FORCED and
  * QWM_RS_RETURNING as the caller needs. Add the on-screen state and restack the windows that qwm_restack_span picks.
+ * When RAISE_OK is NO, restack each AppleWM level on its own so a Normal frame is not restacked directly below a
+ * Floating frame while XQuartz is in the background.
  */
 - (void) restack_sorted:(unsigned char *)flags raise_ok:(BOOL)raise_ok
 {
-    size_t count = x_list_length (_stacking_list), i;
-    x_window **windows;
+    size_t count = x_list_length (_stacking_list), i, start = 0, prev_mapped_idx = 0;
+    x_window **windows, *prev_mapped = nil;
     x_list *node;
     Window *ids;
-    int *out, n_out, raise;
+    int *out;
 
     if (count == 0)
         return;
 
     windows = alloca (sizeof (x_window *) * count);
     out = alloca (sizeof (int) * count);
+    ids = alloca (sizeof (Window) * (count + 1));
     for (i = 0, node = _stacking_list; node != NULL; i++, node = node->next)
     {
         windows[i] = node->data;
         flags[i] |= [windows[i] restack_flags];
     }
 
-    n_out = qwm_restack_span (flags, (int) count, raise_ok, out, &raise);
-    if (n_out == 0)
-        return;
+    while (start < count)
+    {
+        size_t end = raise_ok ? count : start + 1;
+        int n_out, raise;
 
-    ids = alloca (sizeof (Window) * n_out);
-    for (i = 0; i < (size_t) n_out; i++)
-        ids[i] = [windows[out[i]] toplevel_id];
+        if (!raise_ok)
+        {
+            while (end < count && windows[end]->_level == windows[start]->_level)
+                end++;
+        }
 
-    if (raise)
-        XRaiseWindow (x_dpy, ids[0]);
-    if (n_out > 1)
-        XRestackWindows (x_dpy, ids, n_out);
+        n_out = qwm_restack_span (flags + start, (int) (end - start), raise_ok, out, &raise);
+
+        /* A window off screen above the anchor, or an animating frame skipped in the span, keeps its old X place.
+         * It takes its place when it comes back, if it moved in the list or if the restack puts other windows
+         * around it.
+         */
+        for (i = start; i < end; i++)
+        {
+            int rel = (int) (i - start);
+
+            if (n_out == 0 || rel < out[0])
+            {
+                if (!(flags[i] & QWM_RS_MAPPED) && ((flags[i] & QWM_RS_MOVED) || raise))
+                    windows[i]->_layer_restack_pending = YES;
+            }
+            else if ((flags[i] & QWM_RS_SKIP) && ((flags[i] & QWM_RS_MOVED) || rel < out[n_out - 1]))
+            {
+                windows[i]->_layer_restack_pending = YES;
+            }
+        }
+
+        if (n_out > 0)
+        {
+            size_t anchor_idx = start + (size_t) out[0];
+
+            if (raise)
+            {
+                for (i = 0; i < (size_t) n_out; i++)
+                    ids[i] = [windows[start + out[i]] toplevel_id];
+                XRaiseWindow (x_dpy, ids[0]);
+                if (n_out > 1)
+                    XRestackWindows (x_dpy, ids, n_out);
+            }
+            else if (prev_mapped != nil &&
+                     ((flags[prev_mapped_idx] & QWM_RS_MOVED) || (flags[anchor_idx] & QWM_RS_RETURNING)))
+            {
+                /* Windows demoted from a higher level or returning from off screen anchor below prev_mapped so X
+                 * click order matches macOS levels.
+                 */
+                ids[0] = [prev_mapped toplevel_id];
+                for (i = 0; i < (size_t) n_out; i++)
+                    ids[i + 1] = [windows[start + out[i]] toplevel_id];
+                XRestackWindows (x_dpy, ids, n_out + 1);
+            }
+            else if (n_out > 1)
+            {
+                for (i = 0; i < (size_t) n_out; i++)
+                    ids[i] = [windows[start + out[i]] toplevel_id];
+                XRestackWindows (x_dpy, ids, n_out);
+            }
+            else if (prev_mapped == nil && (flags[anchor_idx] & QWM_RS_RETURNING))
+            {
+                /* A returning higher-level window while XQuartz is inactive pulls the next lower mapped window
+                 * below it so X click order matches macOS stacking without raising any window in front of other apps.
+                 */
+                for (i = end; i < count; i++)
+                {
+                    if (flags[i] & QWM_RS_MAPPED)
+                    {
+                        ids[0] = [windows[anchor_idx] toplevel_id];
+                        ids[1] = [windows[i] toplevel_id];
+                        XRestackWindows (x_dpy, ids, 2);
+                        break;
+                    }
+                }
+            }
+        }
+
+        for (i = end; i > start; i--)
+        {
+            if (flags[i - 1] & QWM_RS_MAPPED)
+            {
+                prev_mapped = windows[i - 1];
+                prev_mapped_idx = i - 1;
+                break;
+            }
+        }
+
+        start = end;
+    }
 }
 
 - (void) raise_windows:(id *)array count:(size_t)n
@@ -408,6 +490,40 @@ window_level_less (const void *a, const void *b)
     [self restack_sorted:flags raise_ok:YES];
 
     [self update_net_client_list_stacking];
+}
+
+/* Sort the stacking list after a layer change and move the X order to match, because the X order decides which
+ * window gets a click. W, when not nil, comes back on screen, and its X place can be stale with no change in the
+ * list. RAISE lets W come in front when it is the first mapped window.
+ */
+- (void) restack_layers_forcing:(x_window *)w raise:(BOOL)raise
+{
+    x_list *old, *node, *old_node;
+    unsigned char *flags;
+    size_t i;
+
+    if (_stacking_list == NULL)
+        return;
+
+    old = x_list_copy (_stacking_list);
+    _stacking_list = x_list_sort (_stacking_list, window_level_less);
+
+    flags = alloca (x_list_length (_stacking_list));
+    for (i = 0, node = _stacking_list, old_node = old; node != NULL; i++, node = node->next, old_node = old_node->next)
+    {
+        flags[i] = node->data != old_node->data ? QWM_RS_MOVED : 0;
+        if (node->data == w)
+            flags[i] |= QWM_RS_MOVED | QWM_RS_RETURNING | (raise ? QWM_RS_FORCED : 0);
+    }
+    x_list_free (old);
+
+    [self restack_sorted:flags raise_ok:NO];
+    [self update_net_client_list_stacking];
+}
+
+- (void) restack_layers
+{
+    [self restack_layers_forcing:nil raise:NO];
 }
 
 - (x_screen *) init_with_screen_id:(int)xscreen_id

@@ -308,6 +308,7 @@ x_init (void)
     atoms.net_wm_pid = XInternAtom (x_dpy, "_NET_WM_PID", False);
     atoms.net_wm_ping = XInternAtom (x_dpy, "_NET_WM_PING", False);
     atoms.net_wm_state = XInternAtom (x_dpy, "_NET_WM_STATE", False);
+    atoms.net_wm_state_above = XInternAtom (x_dpy, "_NET_WM_STATE_ABOVE", False);
     atoms.net_wm_state_demands_attention = XInternAtom (x_dpy, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
     atoms.net_wm_state_fullscreen = XInternAtom (x_dpy, "_NET_WM_STATE_FULLSCREEN", False);
     atoms.net_wm_state_hidden = XInternAtom (x_dpy, "_NET_WM_STATE_HIDDEN", False);
@@ -1419,6 +1420,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_PING";
     if(atom == atoms.net_wm_state)
         return "_NET_WM_STATE";
+    if(atom == atoms.net_wm_state_above)
+        return "_NET_WM_STATE_ABOVE";
     if(atom == atoms.net_wm_state_demands_attention)
         return "_NET_WM_STATE_DEMANDS_ATTENTION";
     if(atom == atoms.net_wm_state_fullscreen)

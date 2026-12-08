@@ -128,11 +128,16 @@ enum resize_zone {
     /* The window that holds _NET_WM_USER_TIME for this client window, or None for the client window itself. */
     Window _user_time_window;
 
+    /* The X place of the window no longer matches the stacking list, while it is off screen. */
+    unsigned _layer_restack_pending :1;
+
 @private
     /* Attention state, and the level of this window at the last attention_changed: */
     struct qwm_attention _attention;
     qwm_attention_level _attention_published;
 
+    struct qwm_layer _layer;            /* EWMH layer flags, owned by quartz-wm */
+    int _type_level;                    /* the level that the window type gives */
     unsigned _set_shape :1;
     unsigned _decorated :1;
     unsigned _fullscreen :1;
@@ -231,6 +236,7 @@ enum resize_zone {
 - (BOOL) is_animating;
 - (void) set_wm_state:(int)state;
 - (void) raise;
+- (int) layer_rank;
 - (unsigned char) restack_flags;
 - (BOOL) focus:(Time)timestamp;
 - (BOOL) focus:(Time)timestamp raise:(BOOL)flag;
@@ -256,7 +262,7 @@ enum resize_zone {
 - (void) mark_adopted;
 - (void) refresh_attention_level;
 - (void) set_demands_attention:(BOOL)flag;
-- (void) clear_demands_at_withdraw;
+- (void) clear_state_at_withdraw;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;
 - (void) do_uncollapse;

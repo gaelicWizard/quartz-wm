@@ -81,6 +81,8 @@
 - (void) focus_topmost:(Time)timestamp;
 - (x_list *) stacking_order:(x_list *)group;
 - (void) raise_windows:(id *)array count:(size_t)n;
+- (void) restack_layers;
+- (void) restack_layers_forcing:(x_window *)w raise:(BOOL)raise;
 - (void) adopt_window:(Window)xwindow_id initializing:(BOOL)flag;
 - (void) remove_window:(x_window *)w safe:(BOOL)safe;
 - (void) remove_window:(x_window *)w;
