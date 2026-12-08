@@ -14,6 +14,7 @@ quartz_wm_sources = [
     'syncreq.c',
     'usertime.c',
     'utils.m',
+    'winmenu.c',
     'x-input.m',
     'x-list.c',
     'x-screen.m',

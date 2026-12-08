@@ -31,6 +31,7 @@
 #include "x-list.h"
 #include "frame.h"
 #include "utils.h"
+#include "winmenu.h"
 #import "x-screen.h"
 #import "x-window.h"
 #import "force-quit.h"
@@ -486,21 +487,55 @@ x_current_timestamp (void)
 
 static x_list *window_menu;
 
+/* Return a malloc'd array with one entry per window in window_menu, nonzero for a window with a menu item. Set *COUNT
+ * to the entry count, 0 when it returns NULL.
+ */
+static unsigned char *
+window_menu_named (int *count)
+{
+    unsigned char *named;
+    x_list *node;
+    int n, i;
+
+    *count = 0;
+
+    n = x_list_length (window_menu);
+    if (n <= 0)
+        return NULL;
+
+    named = malloc (n);
+    if (named == NULL)
+        return NULL;
+
+    for (i = 0, node = window_menu; node != NULL; node = node->next, i++)
+    {
+        x_window *w = node->data;
+
+        named[i] = [w menu_title] != nil;
+    }
+
+    *count = n;
+    return named;
+}
+
 static void
 x_update_window_menu_focused (void)
 {
-    int n, m;
+    unsigned char *named;
+    int count, m, item = -1;
 
-    n = x_list_length (window_menu);
-    if (_is_active)
+    named = window_menu_named (&count);
+
+    if (_is_active && named != NULL)
+    {
         m = x_list_length (x_list_find (window_menu, _active_window));
-    else
-        m = 0;
+        if (m > 0)
+            item = qwm_menu_item_index (named, count, count - m);
+    }
 
-    if (m > 0)
-        XAppleWMSetWindowMenuCheck (x_dpy, n - m);
-    else
-        XAppleWMSetWindowMenuCheck (x_dpy, -1);
+    free (named);
+
+    XAppleWMSetWindowMenuCheck (x_dpy, item);
 }
 
 static void
@@ -526,6 +561,7 @@ x_update_window_menu (void)
             {
                 items[i] = [title UTF8String];
                 shortcuts[i] = w->_shortcut_index;
+                DB("window menu item %d: %s", i, items[i]);
                 i++;
             }
             else
@@ -572,10 +608,19 @@ x_remove_window_from_menu (id w)
 void
 x_activate_window_in_menu (int n, Time timestamp)
 {
+    unsigned char *named;
     x_list *node;
     x_window *w;
+    int count, position;
 
-    node = x_list_nth (window_menu, n);
+    named = window_menu_named (&count);
+    position = qwm_menu_item_position (named, count, n);
+    free (named);
+
+    if (position < 0)
+        return;
+
+    node = x_list_nth (window_menu, position);
     if (node != nil)
     {
         w = node->data;

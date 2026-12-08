@@ -62,3 +62,10 @@ syncreq_test = executable(
     include_directories: include_directories('../src'),
 )
 test('syncreq', syncreq_test)
+
+winmenu_test = executable(
+    'winmenu-test',
+    ['winmenu-test.c', '../src/winmenu.c'],
+    include_directories: include_directories('../src'),
+)
+test('winmenu', winmenu_test)
