@@ -1090,6 +1090,8 @@ transient_tree (x_window *w)
 
         [self set_property:_net_wm_window name:"_NET_SUPPORTING_WM_CHECK"
                       type:"WINDOW" length:1 data:&data];
+        /* EWMH requires _NET_WM_NAME on the check window; set it before pointing the root window to it. */
+        x_set_utf8_property (_net_wm_window, atoms.net_wm_name, "quartz-wm");
         [self set_root_property:"_NET_SUPPORTING_WM_CHECK"
                            type:"WINDOW" length:1 data:&data];
 
