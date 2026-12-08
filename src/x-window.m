@@ -838,7 +838,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
         if (_shaded) {
             fr.height = _frame_title_height;
-            _frame_height = _current_frame.height;
+            _frame_height = _queued_frame.height;
         }
 
         _queued_frame_change = NO;
