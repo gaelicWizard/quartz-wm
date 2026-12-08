@@ -208,6 +208,14 @@ x_input_window_destroyed (id window, Window xid)
     reset_press_with_redraw (w, NO);
 }
 
+BOOL
+x_input_resizing (id window)
+{
+    x_window *w = window;
+
+    return pointer_state.resizing && pointer_state.drag_id == w->_id;
+}
+
 static void
 begin_move (x_window *w)
 {
@@ -1249,6 +1257,8 @@ event_name (int type)
                 return "ShapeNotify";
             else if (type == x_apple_wm_event_base + AppleWMControllerNotify)
                 return "AppleWMControllerNotify";
+            else if (x_sync_supported && type == x_sync_event_base + XSyncAlarmNotify)
+                return "SyncAlarmNotify";
             sprintf (buf, "Unknown:%d", type);
             return buf;
     }
@@ -1351,6 +1361,8 @@ x_input_run (void)
                 {
                     x_event_apple_wm_notify ((XAppleWMNotifyEvent *) &e);
                 }
+                else if (x_sync_supported && e.type == x_sync_event_base + XSyncAlarmNotify)
+                    [x_window sync_alarm_notify:(XSyncAlarmNotifyEvent *) &e];
                 break;
         }
 

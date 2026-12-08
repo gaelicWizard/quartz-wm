@@ -117,6 +117,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #define PREFS_AUTO_QUIT "wm_auto_quit"
 #define PREFS_AUTO_QUIT_TIMEOUT "wm_auto_quit_timeout"
 #define PREFS_PING_TIMEOUT "wm_ping_timeout"
+#define PREFS_SYNC_REQUEST_TIMEOUT_MS "wm_sync_request_timeout_ms"
 #define PREFS_FORCE_QUIT_HUNG "wm_force_quit_hung"
 #define PREFS_URGENCY_CRITICAL "wm_urgency_critical"
 #define PREFS_MINIMIZE_ON_DOUBLE_CLICK "AppleMiniaturizeOnDoubleClick"
@@ -128,6 +129,7 @@ extern x_list *screen_list;
 extern BOOL focus_follows_mouse, focus_click_through, limit_window_size, focus_on_new_window, window_shading, rootless, auto_quit, minimize_on_double_click, show_shortcut, enable_key_equivalents;
 extern int auto_quit_timeout;
 extern int ping_timeout;
+extern int sync_request_timeout_ms;
 extern BOOL force_quit_hung;
 extern BOOL urgency_critical;
 extern void x_grab_server (Bool do_sync);
@@ -186,6 +188,7 @@ extern void x_input_register (void);
 extern void x_input_run (void);
 extern void x_input_end_drag (id window);
 extern void x_input_window_destroyed (id window, Window xid);
+extern BOOL x_input_resizing (id window);
 
 /* Try to work with older libAppleWM for Codeweavers support */
 typedef Bool (* XAppleWMSendPSNProcPtr)(Display *dpy);

@@ -76,6 +76,7 @@ BOOL rootless = YES;
 BOOL auto_quit = NO;
 int auto_quit_timeout = 3;   /* Seconds to wait before auto-quiting */
 int ping_timeout = 5;        /* Seconds to wait for a _NET_WM_PING reply, 0 for no ping */
+int sync_request_timeout_ms = 200; /* Milliseconds to wait for a resize step, 0 for none */
 BOOL force_quit_hung = YES;  /* Offer to force quit a client that does not answer its ping */
 BOOL urgency_critical = NO;  /* UrgencyHint asks for a critical Dock request */
 BOOL minimize_on_double_click = YES;
@@ -1188,6 +1189,11 @@ static inline void prefs_read(void) {
         ping_timeout = 0;
     else if (ping_timeout > 60)
         ping_timeout = 60;
+    sync_request_timeout_ms = prefs_get_int (CFSTR (PREFS_SYNC_REQUEST_TIMEOUT_MS), sync_request_timeout_ms);
+    if (sync_request_timeout_ms < 0)
+        sync_request_timeout_ms = 0;
+    else if (sync_request_timeout_ms > 1000)
+        sync_request_timeout_ms = 1000;
     force_quit_hung     = prefs_get_bool (CFSTR (PREFS_FORCE_QUIT_HUNG), force_quit_hung);
     urgency_critical    = prefs_get_bool (CFSTR (PREFS_URGENCY_CRITICAL), urgency_critical);
     minimize_on_double_click = prefs_get_bool (CFSTR(PREFS_MINIMIZE_ON_DOUBLE_CLICK), minimize_on_double_click);

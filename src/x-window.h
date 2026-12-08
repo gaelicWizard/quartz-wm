@@ -265,6 +265,7 @@ struct qwm_ping {
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
 - (void) forget_sync_counter;
++ (void) sync_alarm_notify:(XSyncAlarmNotifyEvent *)e;
 - (void) drop_user_time_window;
 - (qwm_map_focus) map_focus_decision;
 - (NSString *) menu_title;

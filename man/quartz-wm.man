@@ -104,6 +104,12 @@ Show each window's key equivalent, if it has one, in its title bar.
 quartz-wm sends a _NET_WM_PING with each close request. If the application
 does not answer in this many seconds, the title bar and the Window menu show
 (Not Responding). 0 turns this off. The largest value is 60.
+.It defaults write __bundle_id_prefix__.X11 wm_sync_request_timeout_ms -int 200
+During a mouse resize, quartz-wm waits for an application that supports
+_NET_WM_SYNC_REQUEST to finish drawing each size before sending the next one.
+This key sets the maximum wait in milliseconds (0 disables waiting; maximum
+1000). After a timeout, quartz-wm stops waiting for that window until the
+application catches up.
 .It defaults write __bundle_id_prefix__.X11 wm_force_quit_hung -bool false
 An application can fail to answer a close request and its ping. quartz-wm
 then asks X11.app to offer to force it to quit. This key turns the offer off.

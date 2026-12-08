@@ -48,6 +48,10 @@
 - (void) update_user_time_window;
 - (void) update_sync_counter;
 - (void) destroy_sync_alarm;
+- (void) send_sync_request;
+- (void) end_sync_wait;
+- (void) sync_timed_out;
+- (BOOL) release_sync_wait;
 - (void) update_wm_hints;
 - (void) update_icon;
 - (void) schedule_icon_update:(NSTimeInterval)delay;
@@ -338,6 +342,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
         x_list_free (descendants);
     }
+
+    /* Cancel any pending sync wait before clearing frame-change state. */
+    [self release_sync_wait];
 
     _reparented = NO;
     _decorated = NO;
@@ -762,7 +769,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         return;
     }
 
-    if(!_queued_frame_change) {
+    if(!_queued_frame_change && !_sync.pending) {
         if(!flag && _pending_frame.width == r.width && _pending_frame.height == r.height) {
             if(_pending_frame.x == r.x && _pending_frame.y == r.y)
                 return;
@@ -810,6 +817,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         _xattr.width = r.width; // (_frame_border_width << 1);
         _xattr.height = _frame_height - _frame_title_height;
 
+        /* EWMH 6.2: send the sync request immediately before resizing the client. */
+        [self send_sync_request];
+
         DISABLE_EVENTS(_id, 0);
         XResizeWindow(x_dpy, _id, _xattr.width, _xattr.height);
         ENABLE_EVENTS(_id, X_CLIENT_WINDOW_EVENTS);
@@ -822,6 +832,13 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     if(moved && !resized)
         [self send_configure];
+
+    /* Keep the frame change in flight until the client replies, queuing later changes. */
+    if (_sync.pending)
+    {
+        assert (_pending_frame_change);
+        return;
+    }
 
     if (_pending_frame_change)
         [self finish_frame_change];
@@ -845,7 +862,8 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         }
 
         _queued_frame_change = NO;
-        [self do_resize:fr];
+        if (!X11RectEqualToRect(_current_frame, fr))
+            [self do_resize:fr];
     }
 
     if (!_pending_frame_change && _pending_decorate)
@@ -1608,6 +1626,10 @@ attention_title (NSString *title)
     /* A client that drops the protocol never answers the pending ping. */
     if (did_ping && !_ping.supported && _ping.pending)
         [self ping_answered];
+
+    /* Release any pending sync wait if the client drops the protocol. */
+    if (!_sync.supported && [self release_sync_wait] && !_removed)
+        [self finish_frame_change];
 }
 
 - (void) update_wm_hints
@@ -3524,6 +3546,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
 {
     long data[2];
     unsigned long counter = 0;
+    BOOL was_waiting;
 
     if (_removed || _deleted)
         return;
@@ -3550,6 +3573,9 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if (_removed || _deleted || counter == _sync.counter)
         return;
 
+    /* Release any pending sync wait on the previous counter. */
+    was_waiting = [self release_sync_wait];
+
     [self destroy_sync_alarm];
     qwm_sync_set_counter (&_sync, counter);
 
@@ -3561,12 +3587,171 @@ adjust_frame_height (size_t height, int delta, int min_height)
         XSyncIntsToValue (&value, qwm_sync_low (_sync.serial), qwm_sync_high (_sync.serial));
         XSyncSetCounter (x_dpy, counter, value);
     }
+
+    if (was_waiting)
+        [self finish_frame_change];
 }
 
+/* Callers keeping the window must finish any pending frame change themselves. */
 - (void) forget_sync_counter
 {
+    [self release_sync_wait];
     [self destroy_sync_alarm];
     qwm_sync_set_counter (&_sync, 0);
+}
+
+/* Send _NET_WM_SYNC_REQUEST during interactive resizes to pace frame updates to client redraws. */
+- (void) send_sync_request
+{
+    XSyncAlarmAttributes attr;
+    XEvent e;
+    int64_t serial;
+
+    /* Only request sync while a visible interactive frame change is in flight. */
+    if (!x_sync_supported || sync_request_timeout_ms <= 0 || !qwm_sync_can_request (&_sync) || _removed
+        || !x_input_resizing (self) || !_reparented || _shaded || !_pending_frame_change)
+        return;
+
+    serial = qwm_sync_begin (&_sync);
+
+    /* Arm the alarm before sending the request; delta 1 ensures Inactive only on counter loss or overflow. */
+    memset (&attr, 0, sizeof attr);
+    XSyncIntsToValue (&attr.trigger.wait_value, qwm_sync_low (serial), qwm_sync_high (serial));
+    if (_sync.alarm == 0)
+    {
+        attr.trigger.counter = _sync.counter;
+        attr.trigger.value_type = XSyncAbsolute;
+        attr.trigger.test_type = XSyncPositiveComparison;
+        XSyncIntToValue (&attr.delta, 1);
+        attr.events = True;
+        _sync.alarm = XSyncCreateAlarm (x_dpy, XSyncCACounter | XSyncCAValueType | XSyncCAValue | XSyncCATestType
+                                        | XSyncCADelta | XSyncCAEvents, &attr);
+    }
+    else
+    {
+        XSyncChangeAlarm (x_dpy, _sync.alarm, XSyncCAValue, &attr);
+    }
+
+    memset (&e, 0, sizeof e);
+    e.xclient.type = ClientMessage;
+    e.xclient.window = _id;
+    e.xclient.message_type = atoms.wm_protocols;
+    e.xclient.format = 32;
+    e.xclient.data.l[0] = atoms.net_wm_sync_request;
+    e.xclient.data.l[1] = x_current_timestamp ();
+    e.xclient.data.l[2] = qwm_sync_low (serial);
+    e.xclient.data.l[3] = qwm_sync_high (serial);
+    XSendEvent (x_dpy, _id, False, NoEventMask, &e);
+
+    /* The perform request retains the window until it runs or release_sync_wait cancels it. */
+    [self performSelector:@selector(sync_timed_out) withObject:nil afterDelay:sync_request_timeout_ms / 1000.0];
+
+    DB("w:%lx sync request %lld", _id, (long long) serial);
+}
+
+/* Complete the sync wait and dispatch any queued frame change. */
+- (void) end_sync_wait
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(sync_timed_out) object:nil];
+
+    if (_pending_frame_change)
+        [self finish_frame_change];
+}
+
+/* Timeout resumes resizing without marking a slow-drawing client as not responding. */
+- (void) sync_timed_out
+{
+    int64_t serial = _sync.serial;
+
+    /* The perform request still holds the window here. */
+    if (_removed || !_sync.pending)
+        return;
+
+    /* x_input_run can remove and release the window. */
+    [self retain];
+
+    /* Drain pending X events first in case a reply arrived before this timer fired. */
+    x_input_run ();
+
+    if (!_removed && qwm_sync_timeout (&_sync, serial))
+    {
+        DB("w:%lx sync request %lld timed out", _id, (long long) serial);
+        [self end_sync_wait];
+
+        /* Drain any events Xlib buffered while flushing the requests above. */
+        x_input_run ();
+    }
+
+    [self release];
+}
+
+/* Cancel a pending sync wait and return YES if one was active so the caller finishes only that frame change. */
+- (BOOL) release_sync_wait
+{
+    if (!_sync.pending)
+        return NO;
+
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(sync_timed_out) object:nil];
+    qwm_sync_release (&_sync);
+    return YES;
+}
+
++ (void) sync_alarm_notify:(XSyncAlarmNotifyEvent *)e
+{
+    x_list *node, *wnode;
+    x_window *w = nil;
+    qwm_sync_result r;
+
+    /* Ignore synthetic events, invalid alarms, and notifications for alarms we destroyed. */
+    if (e->send_event || e->alarm == None || e->state == XSyncAlarmDestroyed)
+        return;
+
+    for (node = screen_list; node != NULL && w == nil; node = node->next)
+    {
+        x_screen *s = node->data;
+
+        for (wnode = s->_window_list; wnode != NULL; wnode = wnode->next)
+        {
+            x_window *candidate = wnode->data;
+
+            if (candidate->_sync.alarm == e->alarm)
+            {
+                w = candidate;
+                break;
+            }
+        }
+    }
+
+    if (w == nil || w->_removed)
+        return;
+
+    /* finish_frame_change can reach code that removes the window. */
+    [w retain];
+
+    r = qwm_sync_alarm (&w->_sync, qwm_sync_value (XSyncValueHigh32 (e->counter_value),
+                                                   XSyncValueLow32 (e->counter_value)));
+    if (r == QWM_SYNC_ANSWERED)
+    {
+        [w end_sync_wait];
+    }
+    else if (r == QWM_SYNC_CAUGHT_UP)
+    {
+        DB("w:%lx sync requests start again", w->_id);
+    }
+
+    /* Counter was destroyed or overflowed INT64_MAX. */
+    if (!w->_removed && e->state == XSyncAlarmInactive)
+    {
+        BOOL was_waiting;
+
+        DB("w:%lx sync counter 0x%lx is gone", w->_id, w->_sync.counter);
+        was_waiting = [w release_sync_wait];
+        [w forget_sync_counter];
+        if (was_waiting)
+            [w finish_frame_change];
+    }
+
+    [w release];
 }
 
 /* EWMH 5.16: the client keeps _NET_WM_USER_TIME on a separate window, so a key press does not wake every client that
