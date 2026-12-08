@@ -646,9 +646,10 @@ window_level_less (const void *a, const void *b)
 
     w = [[x_window alloc] init_with_id:xwindow_id screen:self initializing:flag];
 
-    /* Need to preserve oldest-first order. */
+    /* Need to preserve oldest-first order. reparent_in already raised the window into the stacking list. */
     _window_list = x_list_append (_window_list, w);
-    _stacking_list = x_list_append (_stacking_list, w);
+    if (x_list_find (_stacking_list, w) == NULL)
+        _stacking_list = x_list_append (_stacking_list, w);
     [w mark_adopted];
 
     if (!flag)
