@@ -77,8 +77,11 @@
 - (x_list *) transient_group;
 - (x_list *) transient_descendants;
 - (BOOL) on_screen;
+- (BOOL) ancestor_above;
 - (void) compute_layer;
+- (BOOL) recompute_descendants;
 - (void) layer_recompute:(int)old_level rank:(int)old_rank;
+- (void) reevaluate_layer;
 - (void) raise_layer_group;
 - (void) layer_changed;
 - (void) change_layer:(int)mode below:(BOOL)below;
@@ -322,6 +325,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
         for (node = descendants; node != NULL; node = node->next) {
             x_window *child = node->data;
             if (!child->_removed && !child->_deleted) {
+                [child reevaluate_layer];
                 [child uncollapse_with_parent];
                 [child apply_stale_frame_hints];
             }
@@ -2071,10 +2075,24 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     return 0;
 }
 
+/* EWMH keeps a transient above the window it belongs to. The cap bounds the walk on a long chain and ends a cycle. */
+- (BOOL) ancestor_above
+{
+    x_window *w;
+    int steps;
+
+    for (w = _transient_for, steps = 0; w != nil && steps < 32; w = w->_transient_for, steps++)
+    {
+        if (w->_layer.above)
+            return YES;
+    }
+    return NO;
+}
+
 /* Apply the layer to _level. update_frame and a layer change both use it, so both give the same level. */
 - (void) compute_layer
 {
-    _level = qwm_layer_level (_type_level, _layer, NO);
+    _level = qwm_layer_level (_type_level, _layer, [self ancestor_above]);
 }
 
 - (int) layer_rank
@@ -2082,10 +2100,63 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     return qwm_layer_rank (_level, 0);
 }
 
-/* Raise the window without the rest of its transient group: raise also moves the parent of a dialog. */
+/* Give each transient descendant the layer of its ancestors. Return YES when the rank of one changed. */
+- (BOOL) recompute_descendants
+{
+    x_list *descendants, *node;
+    BOOL changed = NO;
+
+    descendants = [self transient_descendants];
+    for (node = descendants; node != NULL; node = node->next)
+    {
+        x_window *w = node->data;
+        int old_level = w->_level, old_rank = [w layer_rank];
+
+        if (w->_removed || w->_deleted)
+            continue;
+
+        [w compute_layer];
+        if (w->_reparented && w->_frame_id != 0 && w->_level != old_level)
+            XAppleWMSetWindowLevel (x_dpy, w->_frame_id, w->_level);
+        if ([w layer_rank] != old_rank)
+        {
+            changed = YES;
+            if (![w on_screen])
+                w->_layer_restack_pending = YES;
+        }
+    }
+    x_list_free (descendants);
+
+    return changed;
+}
+
+/* Raise the window and its descendants on screen, without the parent: raise also moves the parent of a dialog. An
+ * off-screen descendant keeps its place at the tail of the list until it comes back.
+ */
 - (void) raise_layer_group
 {
-    [_screen raise_windows:&self count:1];
+    x_list *descendants, *on_screen = NULL, *order, *node;
+    x_window **array;
+    size_t n = 0;
+
+    descendants = [self transient_descendants];
+    for (node = descendants; node != NULL; node = node->next)
+    {
+        if ([(x_window *) node->data on_screen])
+            on_screen = x_list_prepend (on_screen, node->data);
+    }
+    x_list_free (descendants);
+
+    order = [_screen stacking_order:on_screen];
+    x_list_free (on_screen);
+
+    array = alloca (sizeof (x_window *) * (x_list_length (order) + 1));
+    for (node = order; node != NULL; node = node->next)
+        array[n++] = node->data;
+    array[n++] = self;
+    x_list_free (order);
+
+    [_screen raise_windows:array count:n];
 }
 
 /* Send the new level and restack after a change that can move the layer. The caller saved the old values and called
@@ -2093,6 +2164,8 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
  */
 - (void) layer_recompute:(int)old_level rank:(int)old_rank
 {
+    BOOL rank_changed, descendants_changed;
+
     /* remove_window:safe: removes a _removed window later, and its frame must not move. */
     if (_removed || _deleted)
         return;
@@ -2104,13 +2177,18 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     if (_level != old_level)
         XAppleWMSetWindowLevel (x_dpy, _frame_id, _level);
 
-    if ([self layer_rank] == old_rank)
+    descendants_changed = [self recompute_descendants];
+    rank_changed = [self layer_rank] != old_rank;
+    if (!rank_changed && !descendants_changed)
         return;
 
     /* A window off screen takes its place when it comes back. */
     if (![self on_screen])
     {
-        _layer_restack_pending = YES;
+        if (rank_changed)
+            _layer_restack_pending = YES;
+        if (descendants_changed)
+            [_screen restack_layers];
         return;
     }
 
@@ -2123,18 +2201,24 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
         [_screen restack_layers];
 }
 
-- (void) layer_changed
+/* Compute the layer again after a change that quartz-wm does not see in update_frame, such as a removed parent. */
+- (void) reevaluate_layer
 {
     int old_level = _level, old_rank = [self layer_rank];
 
+    [self compute_layer];
+    [self layer_recompute:old_level rank:old_rank];
+}
+
+- (void) layer_changed
+{
     if (_removed || _deleted)
         return;
 
     DB ("window 0x%lx above %u", _id, _layer.above);
 
     [self update_net_wm_state_property];
-    [self compute_layer];
-    [self layer_recompute:old_level rank:old_rank];
+    [self reevaluate_layer];
 }
 
 - (void) change_layer:(int)mode below:(BOOL)below
@@ -2730,6 +2814,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
             XAppleWMSetWindowLevel(x_dpy, _frame_id, _level);
 
             [self relink_transients:transients];
+
+            /* reparent_in raised this window at its new rank. The transients follow its layer. */
+            if ([self recompute_descendants])
+                [_screen restack_layers];
         } else {
             [self layer_recompute:old_level rank:old_rank];
         }
