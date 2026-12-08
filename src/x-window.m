@@ -82,8 +82,6 @@
 - (void) do_fullscreen:(BOOL)flag;
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock with_animation:(BOOL)anim;
 - (x_list *) transient_group;
-- (x_list *) transient_descendants;
-- (BOOL) on_screen;
 - (BOOL) ancestor_above;
 - (BOOL) ancestor_blocks_below;
 - (void) compute_layer;
@@ -3110,6 +3108,16 @@ adjust_frame_height (size_t height, int delta, int min_height)
 }
 
 /* The frame of a window that the window manager or the Dock took off screen does not count as an X sibling. */
+- (x_window *) transient_for
+{
+    return _transient_for;
+}
+
+- (void) clear_pending_raise
+{
+    _pending_raise = NO;
+}
+
 - (BOOL) on_screen
 {
     return _reparented && _frame_id != 0 && !_removed && !_minimized && !_collapsed_with_parent && !_hidden &&

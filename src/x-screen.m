@@ -393,7 +393,7 @@ window_level_less (const void *a, const void *b)
         {
             size_t anchor_idx = start + (size_t) out[0];
 
-            if (raise)
+            if (raise && prev_mapped == nil)
             {
                 for (i = 0; i < (size_t) n_out; i++)
                     ids[i] = [windows[start + out[i]] toplevel_id];
@@ -402,10 +402,10 @@ window_level_less (const void *a, const void *b)
                     XRestackWindows (x_dpy, ids, n_out);
             }
             else if (prev_mapped != nil &&
-                     ((flags[prev_mapped_idx] & QWM_RS_MOVED) || (flags[anchor_idx] & QWM_RS_RETURNING)))
+                     (raise || (flags[prev_mapped_idx] & QWM_RS_MOVED) || (flags[anchor_idx] & QWM_RS_RETURNING)))
             {
-                /* Windows demoted from a higher level or returning from off screen anchor below prev_mapped so X
-                 * click order matches macOS levels.
+                /* Windows demoted from a higher level, returning from off screen, or forced to the top of a lower
+                 * level anchor below prev_mapped so X click order matches macOS levels.
                  */
                 ids[0] = [prev_mapped toplevel_id];
                 for (i = 0; i < (size_t) n_out; i++)
@@ -719,6 +719,158 @@ window_level_less (const void *a, const void *b)
 - (void) restack_layers
 {
     [self restack_layers_forcing:nil raise:NO];
+}
+
+enum { TRANSIENT_DEPTH_LIMIT = 32 };
+
+/* Frames that only touch do not overlap. */
+static BOOL
+frames_overlap (X11Rect a, X11Rect b)
+{
+    X11Rect r = X11RectIntersection (a, b);
+
+    return r.width > 0 && r.height > 0;
+}
+
+static x_list *
+transient_tree (x_window *w)
+{
+    x_window *root;
+    int i;
+
+    for (root = w, i = 0; i < TRANSIENT_DEPTH_LIMIT && [root transient_for] != nil; i++)
+        root = [root transient_for];
+    return x_list_prepend ([root transient_descendants], root);
+}
+
+- (void) restack_request:(x_window *)req sibling:(x_window *)sibling mode:(long)mode
+{
+    x_window *ancestors[TRANSIENT_DEPTH_LIMIT], *w, *root, **windows;
+    struct qwm_rq_entry *entries;
+    x_list *descendants, *group = NULL, *node, *list = NULL;
+    int n, n_anc = 0, i, j, wi = -1, si = -1, w_rank, action, result, *order;
+    unsigned char *flags;
+
+    /* Off-screen windows are restacked when restored from the Dock or unhidden. */
+    if (![req on_screen])
+    {
+        DB("ignore restack of 0x%lx: not on screen", req->_id);
+        return;
+    }
+    if (sibling != nil && (sibling == req || sibling->_screen != self || ![sibling on_screen]))
+    {
+        DB("ignore restack of 0x%lx: bad sibling 0x%lx", req->_id, sibling->_id);
+        return;
+    }
+
+    n = (int) x_list_length (_stacking_list);
+    if (n == 0)
+        return;
+
+    /* Native transient attachment keeps a transient tree ordered together on screen, so the same-layer portion
+     * moves as a unit.
+     */
+    if (sibling != nil)
+    {
+        x_list *tree = transient_tree (req);
+        BOOL in_tree = x_list_find (tree, sibling) != NULL;
+
+        x_list_free (tree);
+        if (in_tree)
+        {
+            DB("ignore restack of 0x%lx: sibling 0x%lx is in its transient tree", req->_id, sibling->_id);
+            return;
+        }
+        group = transient_tree (sibling);
+    }
+
+    w_rank = [req layer_rank];
+    for (w = req, i = 0; i < TRANSIENT_DEPTH_LIMIT && [w transient_for] != nil && [[w transient_for] on_screen]
+         && [[w transient_for] layer_rank] == w_rank; i++)
+        w = [w transient_for];
+
+    entries = alloca (sizeof (struct qwm_rq_entry) * n);
+    order = alloca (sizeof (int) * n);
+    flags = alloca (n);
+
+    for (root = [w transient_for]; root != nil && n_anc < TRANSIENT_DEPTH_LIMIT; root = [root transient_for])
+        ancestors[n_anc++] = root;
+
+    descendants = x_list_prepend ([w transient_descendants], w);
+    for (i = 0, node = _stacking_list; node != NULL; i++, node = node->next)
+    {
+        x_window *x = node->data;
+        x_list *d;
+
+        entries[i].rank = [x layer_rank];
+        entries[i].block = x == w || ([x on_screen] && x_list_find (descendants, x) != NULL);
+        entries[i].ancestor = 0;
+        for (j = 0; j < n_anc; j++)
+            if (ancestors[j] == x)
+                entries[i].ancestor = 1;
+        /* The requested window may be a dialog in the block, so check overlap against every same-layer block member. */
+        entries[i].overlap = 0;
+        for (d = descendants; d != NULL && !entries[i].block && [x on_screen]; d = d->next)
+        {
+            x_window *dw = d->data;
+
+            if ([dw on_screen] && [dw layer_rank] == w_rank && frames_overlap (dw->_current_frame, x->_current_frame))
+                entries[i].overlap = 1;
+        }
+        entries[i].group = !entries[i].block && x_list_find (group, x) != NULL;
+        if (x == w)
+            wi = i;
+        if (x == sibling)
+            si = i;
+    }
+    x_list_free (descendants);
+    x_list_free (group);
+
+    if (wi < 0 || (sibling != nil && si < 0))
+    {
+        DB("ignore restack of 0x%lx: not in the stacking list", req->_id);
+        return;
+    }
+
+    action = qwm_restack_request (entries, n, wi, si, mode, order);
+    if (action == QWM_RQ_IGNORE)
+    {
+        DB("ignore restack of 0x%lx: mode %ld sibling 0x%lx", req->_id, mode, sibling != nil ? sibling->_id : None);
+        return;
+    }
+
+    result = qwm_restack_flags (entries, n, order, action, x_get_is_active (), flags);
+
+    /* Clear pending raises on the lowered block so the next activation does not undo the restack. */
+    if (qwm_restack_lowered (entries, n, wi, order))
+    {
+        for (i = 0, node = _stacking_list; node != NULL; i++, node = node->next)
+            if (entries[i].block)
+                [(x_window *) node->data clear_pending_raise];
+    }
+
+    DB("restack 0x%lx as 0x%lx sibling 0x%lx mode %ld action %d result %d", req->_id, w->_id,
+       sibling != nil ? sibling->_id : None, mode, action, result);
+
+    /* Skip server requests when the order is unchanged and nothing can be raised. */
+    if (result == QWM_RF_NONE)
+        return;
+
+    if (result == QWM_RF_CHANGED)
+    {
+        windows = alloca (sizeof (x_window *) * n);
+        for (i = 0, node = _stacking_list; node != NULL; i++, node = node->next)
+            windows[i] = node->data;
+        for (i = n; i-- > 0;)
+            list = x_list_prepend (list, windows[order[i]]);
+        x_list_free (_stacking_list);
+        _stacking_list = list;
+    }
+
+    [self restack_sorted:flags raise_ok:NO];
+
+    if (result == QWM_RF_CHANGED)
+        [self update_net_client_list_stacking];
 }
 
 - (x_screen *) init_with_screen_id:(int)xscreen_id

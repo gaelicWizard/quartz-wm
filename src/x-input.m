@@ -763,6 +763,14 @@ static void x_event_client_message (XClientMessageEvent *e) {
         start_client_drag (w, e);
     } else if(e->message_type == atoms.net_moveresize_window) {
         [w do_net_moveresize:e->data.l[0] x:e->data.l[1] y:e->data.l[2] width:e->data.l[3] height:e->data.l[4]];
+    } else if(e->message_type == atoms.net_restack_window) {
+        /* EWMH 4.4: data.l[0] = source, data.l[1] = sibling, data.l[2] = stack mode (client window IDs only). */
+        Window sib = (Window) (uint32_t) e->data.l[1];
+        x_window *s = sib != None ? x_get_window (sib) : nil;
+
+        DB("_NET_RESTACK_WINDOW 0x%lx source %ld sibling 0x%lx mode %ld", e->window, e->data.l[0], sib, e->data.l[2]);
+        if (e->window == w->_id && (sib == None || (s != nil && s->_id == sib)))
+            [w->_screen restack_request:w sibling:s mode:e->data.l[2]];
     } else if(e->message_type == atoms.net_wm_state) {
         if (e->data.l[1] != 0)
             [w do_net_wm_state_change:e->data.l[0] atom:e->data.l[1]];

@@ -85,6 +85,10 @@
 - (void) restack_window:(x_window *)w sibling:(x_window *)sib mode:(int)mode;
 - (void) restack_layers;
 - (void) restack_layers_forcing:(x_window *)w raise:(BOOL)raise;
+/* Restack W relative to SIBLING (nil for None) using ConfigureWindow stack MODE for _NET_RESTACK_WINDOW.
+ * Preserves window layers and transient order; raises above other applications only while XQuartz is active.
+ */
+- (void) restack_request:(x_window *)w sibling:(x_window *)sibling mode:(long)mode;
 - (void) adopt_window:(Window)xwindow_id initializing:(BOOL)flag;
 - (void) remove_window:(x_window *)w safe:(BOOL)safe;
 - (void) remove_window:(x_window *)w;

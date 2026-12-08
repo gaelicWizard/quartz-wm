@@ -245,6 +245,10 @@ struct qwm_ping {
 - (void) raise;
 - (void) lower;
 - (BOOL) my_dialog:(x_window *)w;
+- (x_window *) transient_for;
+- (x_list *) transient_descendants;
+- (BOOL) on_screen;
+- (void) clear_pending_raise;
 - (int) layer_rank;
 - (unsigned char) restack_flags;
 - (BOOL) focus:(Time)timestamp;

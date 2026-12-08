@@ -297,6 +297,7 @@ x_init (void)
     atoms.net_frame_extents = XInternAtom (x_dpy, "_NET_FRAME_EXTENTS", False);
     atoms.net_moveresize_window = XInternAtom (x_dpy, "_NET_MOVERESIZE_WINDOW", False);
     atoms.net_request_frame_extents = XInternAtom (x_dpy, "_NET_REQUEST_FRAME_EXTENTS", False);
+    atoms.net_restack_window = XInternAtom (x_dpy, "_NET_RESTACK_WINDOW", False);
     atoms.net_wm_action_above = XInternAtom (x_dpy, "_NET_WM_ACTION_ABOVE", False);
     atoms.net_wm_action_below = XInternAtom (x_dpy, "_NET_WM_ACTION_BELOW", False);
     atoms.net_wm_action_close = XInternAtom (x_dpy, "_NET_WM_ACTION_CLOSE", False);
@@ -1409,6 +1410,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_MOVERESIZE_WINDOW";
     if(atom == atoms.net_request_frame_extents)
         return "_NET_REQUEST_FRAME_EXTENTS";
+    if(atom == atoms.net_restack_window)
+        return "_NET_RESTACK_WINDOW";
     if(atom == atoms.net_wm_action_above)
         return "_NET_WM_ACTION_ABOVE";
     if(atom == atoms.net_wm_action_below)

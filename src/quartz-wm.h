@@ -217,6 +217,7 @@ struct atoms_struct_t {
     Atom net_frame_extents;
     Atom net_moveresize_window;
     Atom net_request_frame_extents;
+    Atom net_restack_window;
     Atom net_wm_action_above;
     Atom net_wm_action_below;
     Atom net_wm_action_close;
