@@ -61,6 +61,7 @@
 - (void) update_group;
 - (void) update_shape:(X11Rect)or;
 - (void) decorate_rect:(X11Rect)or;
+- (void) finish_frame_change;
 - (xp_frame_class) get_xp_frame_class;
 - (void) map_unmap_client;
 - (BOOL) is_maximized;
@@ -819,22 +820,29 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
     if(moved && !resized)
         [self send_configure];
 
-    if(_pending_frame_change) {
-        _pending_frame_change = NO;
+    if (_pending_frame_change)
+        [self finish_frame_change];
+    else if (_pending_decorate)
+        [self decorate];
+}
 
-        if(_queued_frame_change) {
-            X11Rect fr;
+/* Complete an in-flight frame change (from ConfigureNotify or a sync reply). */
+- (void) finish_frame_change
+{
+    _pending_frame_change = NO;
 
-            fr = _queued_frame;
+    if (_queued_frame_change) {
+        X11Rect fr;
 
-            if(_shaded) {
-                fr.height = _frame_title_height;
-                _frame_height = r.height;
-            }
+        fr = _queued_frame;
 
-            _queued_frame_change = NO;
-            [self do_resize:fr];
+        if (_shaded) {
+            fr.height = _frame_title_height;
+            _frame_height = _current_frame.height;
         }
+
+        _queued_frame_change = NO;
+        [self do_resize:fr];
     }
 
     if (!_pending_frame_change && _pending_decorate)
