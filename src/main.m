@@ -52,6 +52,8 @@ int x_shape_event_base, x_shape_error_base;
 int x_apple_wm_event_base, x_apple_wm_error_base;
 int x_xinerama_event_base, x_xinerama_error_base;
 BOOL xres_client_ids;
+BOOL x_sync_supported;
+int x_sync_event_base, x_sync_error_base;
 
 struct atoms_struct_t atoms;
 
@@ -267,6 +269,7 @@ x_init (void)
     int AppleWMMajorVersion = 0, AppleWMMinorVersion = 0, AppleWMPatchVersion = 0;
     Bool have_applewm_version;
     int xres_event_base, xres_error_base, xres_major = 0, xres_minor = 0;
+    int sync_major = 0, sync_minor = 0;
     x_list *node;
     unsigned applewm_mask;
 
@@ -322,6 +325,8 @@ x_init (void)
     atoms.net_wm_state_skip_pager = XInternAtom (x_dpy, "_NET_WM_STATE_SKIP_PAGER", False);
     atoms.net_wm_state_skip_taskbar = XInternAtom (x_dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
     atoms.net_wm_state_sticky = XInternAtom (x_dpy, "_NET_WM_STATE_STICKY", False);
+    atoms.net_wm_sync_request = XInternAtom (x_dpy, "_NET_WM_SYNC_REQUEST", False);
+    atoms.net_wm_sync_request_counter = XInternAtom (x_dpy, "_NET_WM_SYNC_REQUEST_COUNTER", False);
     atoms.net_wm_user_time = XInternAtom (x_dpy, "_NET_WM_USER_TIME", False);
     atoms.net_wm_user_time_window = XInternAtom (x_dpy, "_NET_WM_USER_TIME_WINDOW", False);
     atoms.net_wm_window_type = XInternAtom (x_dpy, "_NET_WM_WINDOW_TYPE", False);
@@ -377,6 +382,11 @@ x_init (void)
     xres_client_ids = XResQueryExtension (x_dpy, &xres_event_base, &xres_error_base)
                       && XResQueryVersion (x_dpy, &xres_major, &xres_minor)
                       && (xres_major > 1 || (xres_major == 1 && xres_minor >= 2));
+
+    /* Without SYNC, quartz-wm cannot wait for a client to draw during a resize. */
+    x_sync_supported = XSyncQueryExtension (x_dpy, &x_sync_event_base, &x_sync_error_base)
+                       && XSyncInitialize (x_dpy, &sync_major, &sync_minor)
+                       && sync_major >= 3;
 
     x_update_meta_modifier ();
 
@@ -1451,6 +1461,10 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_STATE_SKIP_TASKBAR";
     if(atom == atoms.net_wm_state_sticky)
         return "_NET_WM_STATE_STICKY";
+    if(atom == atoms.net_wm_sync_request)
+        return "_NET_WM_SYNC_REQUEST";
+    if(atom == atoms.net_wm_sync_request_counter)
+        return "_NET_WM_SYNC_REQUEST_COUNTER";
     if(atom == atoms.net_wm_user_time)
         return "_NET_WM_USER_TIME";
     if(atom == atoms.net_wm_user_time_window)

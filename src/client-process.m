@@ -71,6 +71,45 @@ qwm_client_pid (Window xid)
     return pid;
 }
 
+/* Return the resource base of the client that owns XID, or 0. */
+static XID
+client_base (XID xid)
+{
+    XResClientIdSpec spec;
+    XResClientIdValue *values = NULL;
+    long n_values = 0;
+    XID base = 0;
+
+    /* X-Resource interprets client 0 as "all clients". */
+    if (xid == 0)
+        return 0;
+
+    spec.client = xid;
+    spec.mask = XRES_CLIENT_ID_XID_MASK;
+    if (XResQueryClientIds (x_dpy, 1, &spec, &n_values, &values) != Success)
+        return 0;
+
+    /* The server returns no values if the owning client does not exist. */
+    if (n_values == 1 && XResGetClientIdType (&values[0]) == XRES_CLIENT_ID_XID)
+        base = values[0].spec.client;
+
+    XResClientIdsDestroy (n_values, values);
+    return base;
+}
+
+BOOL
+qwm_same_client (XID a, XID b)
+{
+    XID base;
+
+    if (!xres_client_ids)
+        return NO;
+
+    /* Query each XID separately since X-Resource deduplicates results per client. */
+    base = client_base (a);
+    return base != 0 && base == client_base (b);
+}
+
 static BOOL
 process_info (pid_t pid, struct proc_bsdinfo *bi)
 {

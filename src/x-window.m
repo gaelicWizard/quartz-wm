@@ -46,6 +46,8 @@
 - (void) update_wm_name;
 - (void) update_wm_protocols;
 - (void) update_user_time_window;
+- (void) update_sync_counter;
+- (void) destroy_sync_alarm;
 - (void) update_wm_hints;
 - (void) update_icon;
 - (void) schedule_icon_update:(NSTimeInterval)delay;
@@ -621,6 +623,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Update wm_protocols */
     [self update_wm_protocols];
+    [self update_sync_counter];
 
     /* Select the user-time window before any read of the user time, so a change between the two is not lost. */
     [self update_user_time_window];
@@ -1584,6 +1587,7 @@ attention_title (NSString *title)
     _does_wm_take_focus = NO;
     _does_wm_delete_window = NO;
     _ping.supported = NO;
+    _sync.supported = NO;
 
     if (XGetWMProtocols (x_dpy, _id, &protocols, &n) != 0)
     {
@@ -1595,6 +1599,8 @@ attention_title (NSString *title)
                 _does_wm_delete_window = YES;
             else if (protocols[i] == atoms.net_wm_ping)
                 _ping.supported = YES;
+            else if (protocols[i] == atoms.net_wm_sync_request)
+                _sync.supported = YES;
         }
         XFree (protocols);
     }
@@ -2945,6 +2951,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
         [self update_frame];
     } else if(atom == atoms.wm_protocols) {
         [self update_wm_protocols];
+    } else if (atom == atoms.net_wm_sync_request_counter) {
+        [self update_sync_counter];
     } else if (atom == atoms.net_wm_user_time_window) {
         [self update_user_time_window];
     } else if (atom == atoms.native_window_id) {
@@ -3498,6 +3506,67 @@ adjust_frame_height (size_t height, int delta, int min_height)
     _ping.user = NO;
     _ping.not_responding = NO;
     qwm_force_quit_cancel (_id);
+}
+
+/* Clear _sync.alarm first so any in-flight events for it match no window. */
+- (void) destroy_sync_alarm
+{
+    XSyncAlarm alarm = _sync.alarm;
+
+    if (alarm == 0)
+        return;
+
+    _sync.alarm = 0;
+    XSyncDestroyAlarm (x_dpy, alarm);
+}
+
+- (void) update_sync_counter
+{
+    long data[2];
+    unsigned long counter = 0;
+
+    if (_removed || _deleted)
+        return;
+
+    /* Read only the basic counter (first XID). */
+    if (x_sync_supported && xres_client_ids
+        && x_get_property_head (_id, atoms.net_wm_sync_request_counter, data, 2, 1) > 0)
+        counter = (unsigned long) (uint32_t) data[0];
+
+    if (_removed || _deleted)
+        return;
+
+    /* _sync.counter only stores a validated counter. */
+    if (counter == _sync.counter)
+        return;
+
+    /* Only accept a counter owned by this window's client before writing to it. */
+    if (counter != 0 && !qwm_same_client (_id, counter))
+    {
+        DB("w:%lx refuses _NET_WM_SYNC_REQUEST_COUNTER 0x%lx of another client", _id, counter);
+        counter = 0;
+    }
+
+    if (_removed || _deleted || counter == _sync.counter)
+        return;
+
+    [self destroy_sync_alarm];
+    qwm_sync_set_counter (&_sync, counter);
+
+    /* EWMH 6.2: initialize the counter on manage so it starts below the next request value. */
+    if (counter != 0)
+    {
+        XSyncValue value;
+
+        XSyncIntsToValue (&value, qwm_sync_low (_sync.serial), qwm_sync_high (_sync.serial));
+        XSyncSetCounter (x_dpy, counter, value);
+    }
+}
+
+- (void) forget_sync_counter
+{
+    [self destroy_sync_alarm];
+    qwm_sync_set_counter (&_sync, 0);
 }
 
 /* EWMH 5.16: the client keeps _NET_WM_USER_TIME on a separate window, so a key press does not wake every client that

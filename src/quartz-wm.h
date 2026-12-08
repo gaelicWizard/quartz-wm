@@ -61,6 +61,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #undef _SHAPE_H_
 #include <X11/Xlib.h>
 #include <X11/extensions/shape.h>
+#include <X11/extensions/sync.h>
 
 #include "x-list.h"
 #include "x11-geometry.h"
@@ -175,6 +176,9 @@ extern int x_apple_wm_event_base, x_apple_wm_error_base;
 extern int x_xinerama_event_base, x_xinerama_error_base;
 /* The server gives the PID of a client connection (X-Resource 1.2). */
 extern BOOL xres_client_ids;
+/* The server has SYNC 3.0 or later: counters and alarms. */
+extern BOOL x_sync_supported;
+extern int x_sync_event_base, x_sync_error_base;
 extern BOOL prefs_reload;
 
 /* from x-input.m */
@@ -239,6 +243,8 @@ struct atoms_struct_t {
     Atom net_wm_state_skip_pager;
     Atom net_wm_state_skip_taskbar;
     Atom net_wm_state_sticky;
+    Atom net_wm_sync_request;
+    Atom net_wm_sync_request_counter;
     Atom net_wm_user_time;
     Atom net_wm_user_time_window;
     Atom net_wm_window_type;

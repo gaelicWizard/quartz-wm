@@ -39,6 +39,9 @@
 /* Returns the PID that the X server recorded for the connection that owns XID, or -1. */
 extern pid_t qwm_client_pid (Window xid);
 
+/* Returns YES if XIDs A and B belong to the same client connection. */
+extern BOOL qwm_same_client (XID a, XID b);
+
 /* Returns the start time of PID in microseconds, or 0. */
 extern uint64_t qwm_process_start (pid_t pid);
 

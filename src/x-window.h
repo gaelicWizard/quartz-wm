@@ -32,6 +32,7 @@
 #include "attention.h"
 #include "usertime.h"
 #include "layer.h"
+#include "syncreq.h"
 
 #include <X11/Xutil.h>
 
@@ -124,6 +125,7 @@ struct qwm_ping {
     Pixmap _icon_pixmap_id, _icon_mask_id;
 
     struct qwm_ping _ping;
+    struct qwm_sync _sync;
 
     /* The PID of the client connection and its start time, both from manage time. A start time of 0 is unknown. */
     pid_t _client_pid;
@@ -262,6 +264,7 @@ struct qwm_ping {
 - (void) do_close:(Time)timestamp user:(BOOL)user;
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
+- (void) forget_sync_counter;
 - (void) drop_user_time_window;
 - (qwm_map_focus) map_focus_decision;
 - (NSString *) menu_title;
