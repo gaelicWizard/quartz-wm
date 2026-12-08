@@ -48,3 +48,10 @@ layer_test = executable(
     dependencies: dependency('applewmproto'),
 )
 test('layer', layer_test)
+
+syncreq_test = executable(
+    'syncreq-test',
+    ['syncreq-test.c', '../src/syncreq.c'],
+    include_directories: include_directories('../src'),
+)
+test('syncreq', syncreq_test)

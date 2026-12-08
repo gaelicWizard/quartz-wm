@@ -10,6 +10,7 @@ quartz_wm_sources = [
     'layer.c',
     'main.m',
     'moveresize.c',
+    'syncreq.c',
     'usertime.c',
     'utils.m',
     'x-input.m',
