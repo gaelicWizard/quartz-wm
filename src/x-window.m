@@ -1545,27 +1545,32 @@ attention_title (NSString *title)
 
 - (void) update_wm_name
 {
-    NSString *old, *new_;
+    NSString *new_;
 
-    old = _title;
+    /* A late event can arrive for a window already removed by the error handler. */
+    if (_removed || _deleted)
+    {
+        DB ("w:%lx name event for removed window", _id);
+        return;
+    }
 
     new_ = x_get_window_name (_id, atoms.net_wm_name, atoms.wm_name);
 
-    if (new_ != nil && (old == nil || ![old isEqualToString:new_]))
+    /* A BadWindow during the read removes the window reentrantly and returns nil. */
+    if (_removed)
     {
-        _title = [new_ retain];
+        DB ("w:%lx name event for removed window", _id);
+        return;
     }
 
-    if (old != nil && _title != old)
-    {
-        [old release];
-    }
+    if (new_ == _title || (new_ != nil && [new_ isEqualToString:_title]))
+        return;
 
-    if (_title != old)
-    {
-        [self decorate];
-        x_update_window_in_menu (self);
-    }
+    [_title release];
+    _title = [new_ retain];
+
+    [self decorate];
+    x_update_window_in_menu (self);
 }
 
 - (void) update_wm_protocols
