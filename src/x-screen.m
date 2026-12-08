@@ -27,6 +27,7 @@
 #endif
 
 #include "quartz-wm.h"
+#include "layer.h"
 #include "utils.h"
 #import "x-screen.h"
 #import "x-window.h"
@@ -317,10 +318,9 @@ stacking_order_pred (void *item, void *data)
 static int
 window_level_less (const void *a, const void *b)
 {
-    static const int phys[AppleWMNumWindowLevels] = {0, 1, 2, -1, -2};
     const x_window *x = a, *y = b;
 
-    return phys[x->_level] > phys[y->_level];
+    return qwm_layer_rank (x->_level, 0) > qwm_layer_rank (y->_level, 0);
 }
 
 - (void) raise_windows:(id *)array count:(size_t)n

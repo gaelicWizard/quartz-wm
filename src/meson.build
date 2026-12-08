@@ -7,6 +7,7 @@ quartz_wm_sources = [
     'frame.m',
     'hung.c',
     'icon.c',
+    'layer.c',
     'main.m',
     'moveresize.c',
     'usertime.c',

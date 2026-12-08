@@ -40,3 +40,11 @@ usertime_test = executable(
     include_directories: include_directories('../src'),
 )
 test('usertime', usertime_test)
+
+layer_test = executable(
+    'layer-test',
+    ['layer-test.c', '../src/layer.c'],
+    include_directories: include_directories('../src'),
+    dependencies: dependency('applewmproto'),
+)
+test('layer', layer_test)
