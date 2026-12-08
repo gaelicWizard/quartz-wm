@@ -2195,6 +2195,9 @@ window_type_table (int *n)
         _atoms[n_atoms++] = atoms.net_wm_state_below;
     if(_attention.demands)
         _atoms[n_atoms++] = atoms.net_wm_state_demands_attention;
+    /* EWMH ties _NET_WM_STATE_FOCUSED to active frame appearance, which requires XQuartz to be active. */
+    if(_frame_attr & XP_FRAME_ATTR_ACTIVE)
+        _atoms[n_atoms++] = atoms.net_wm_state_focused;
 
     if (n_atoms == _net_wm_state_n_atoms &&
         !memcmp(_atoms, _net_wm_state_atoms, n_atoms * sizeof(_atoms[0])))
@@ -2509,6 +2512,16 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     [self update_net_wm_state_property];
 }
 
+/* Clear _NET_WM_STATE_FOCUSED when unmanaging a window, since FocusOut may arrive after removal or not at all.
+ * Always call update_net_wm_state_property even if XP_FRAME_ATTR_ACTIVE is already clear, because set_is_active:
+ * skips property updates once _removed is set.
+ */
+- (void) clear_focused_state
+{
+    _frame_attr &= ~XP_FRAME_ATTR_ACTIVE;
+    [self update_net_wm_state_property];
+}
+
 /* quartz-wm adds only a title bar, so the frame has no left, right, or bottom extent. */
 static void
 set_net_frame_extents (Window xwindow_id, int top)
@@ -2624,6 +2637,12 @@ estimate_title_height (Window xwindow_id)
     /* Return before update_frame: a layer change needs no frame rebuild. */
     if (state == atoms.net_wm_state_above || state == atoms.net_wm_state_below) {
         [self change_layer:mode below:(state == atoms.net_wm_state_below)];
+        return;
+    }
+
+    /* _NET_WM_STATE_FOCUSED is read-only for clients per EWMH. */
+    if (state == atoms.net_wm_state_focused) {
+        DB("window 0x%lx: a client cannot change _NET_WM_STATE_FOCUSED", _id);
         return;
     }
 
@@ -3406,7 +3425,14 @@ adjust_frame_height (size_t height, int delta, int min_height)
         _frame_attr &= ~XP_FRAME_ATTR_ACTIVE;
 
     if (_frame_attr != orig_attr)
+    {
         [self decorate];
+        /* Sync _NET_WM_STATE_FOCUSED with XP_FRAME_ATTR_ACTIVE; _active_window or the reactivation timer can still
+         * reference a removed window.
+         */
+        if (!_removed && !_deleted)
+            [self update_net_wm_state_property];
+    }
 
     if (_pending_raise)
         [self raise];

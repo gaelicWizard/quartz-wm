@@ -322,6 +322,7 @@ x_init (void)
     atoms.net_wm_state_above = XInternAtom (x_dpy, "_NET_WM_STATE_ABOVE", False);
     atoms.net_wm_state_below = XInternAtom (x_dpy, "_NET_WM_STATE_BELOW", False);
     atoms.net_wm_state_demands_attention = XInternAtom (x_dpy, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
+    atoms.net_wm_state_focused = XInternAtom (x_dpy, "_NET_WM_STATE_FOCUSED", False);
     atoms.net_wm_state_fullscreen = XInternAtom (x_dpy, "_NET_WM_STATE_FULLSCREEN", False);
     atoms.net_wm_state_hidden = XInternAtom (x_dpy, "_NET_WM_STATE_HIDDEN", False);
     atoms.net_wm_state_maximized_horz = XInternAtom (x_dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
@@ -1578,6 +1579,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_STATE_BELOW";
     if(atom == atoms.net_wm_state_demands_attention)
         return "_NET_WM_STATE_DEMANDS_ATTENTION";
+    if(atom == atoms.net_wm_state_focused)
+        return "_NET_WM_STATE_FOCUSED";
     if(atom == atoms.net_wm_state_fullscreen)
         return "_NET_WM_STATE_FULLSCREEN";
     if(atom == atoms.net_wm_state_hidden)

@@ -284,6 +284,7 @@ struct qwm_ping {
 - (void) refresh_attention_level;
 - (void) set_demands_attention:(BOOL)flag;
 - (void) clear_state_at_withdraw;
+- (void) clear_focused_state;
 - (void) do_net_moveresize:(long)flags x:(long)x y:(long)y width:(long)width height:(long)height;
 - (void) do_collapse;
 - (void) do_uncollapse;
