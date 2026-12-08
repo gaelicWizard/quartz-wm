@@ -44,6 +44,7 @@
 - (void) claim_manager_selection;
 - (void) update_net_workarea;
 - (X11Rect) rect_excluding_dock:(X11Rect)r;
+- (void) restack_sorted:(unsigned char *)flags raise_ok:(BOOL)raise_ok;
 @end
 
 @implementation x_screen
@@ -323,10 +324,46 @@ window_level_less (const void *a, const void *b)
     return qwm_layer_rank (x->_level, 0) > qwm_layer_rank (y->_level, 0);
 }
 
+/* FLAGS has one entry for each window of the sorted _stacking_list, with QWM_RS_MOVED, QWM_RS_FORCED and
+ * QWM_RS_RETURNING as the caller needs. Add the on-screen state and restack the windows that qwm_restack_span picks.
+ */
+- (void) restack_sorted:(unsigned char *)flags raise_ok:(BOOL)raise_ok
+{
+    size_t count = x_list_length (_stacking_list), i;
+    x_window **windows;
+    x_list *node;
+    Window *ids;
+    int *out, n_out, raise;
+
+    if (count == 0)
+        return;
+
+    windows = alloca (sizeof (x_window *) * count);
+    out = alloca (sizeof (int) * count);
+    for (i = 0, node = _stacking_list; node != NULL; i++, node = node->next)
+    {
+        windows[i] = node->data;
+        flags[i] |= [windows[i] restack_flags];
+    }
+
+    n_out = qwm_restack_span (flags, (int) count, raise_ok, out, &raise);
+    if (n_out == 0)
+        return;
+
+    ids = alloca (sizeof (Window) * n_out);
+    for (i = 0; i < (size_t) n_out; i++)
+        ids[i] = [windows[out[i]] toplevel_id];
+
+    if (raise)
+        XRaiseWindow (x_dpy, ids[0]);
+    if (n_out > 1)
+        XRestackWindows (x_dpy, ids, n_out);
+}
+
 - (void) raise_windows:(id *)array count:(size_t)n
 {
-    size_t i, j, seen;
-    Window *ids;
+    size_t i, j, count;
+    unsigned char *flags;
     x_list *node;
 
 #ifdef CHECK_WINDOWS
@@ -351,36 +388,24 @@ window_level_less (const void *a, const void *b)
 
     _stacking_list = x_list_sort (_stacking_list, window_level_less);
 
-    /* 3. Scan the resulting list for each of the raised windows (ugh),
-     raising each below their predecessor. Luckily we'll only ever
-     have a small N here. However, we also have to raise all the
-     other windows down to the bottommost changed window, to be sure
-     that X actually moves the ones we moved to where we want.. */
-
-    ids = alloca (sizeof (Window) * x_list_length (_stacking_list));
-    seen = 0;
-
-    for (i = 0, node = _stacking_list;
-         seen < n && node != NULL; i++, node = node->next)
+    /* 3. Restack from the first moved window down. A frame with no mapped X window above it comes in front of all
+     * applications, so only a window that this raise moved can be the topmost one.
+     */
+    count = x_list_length (_stacking_list);
+    flags = alloca (count);
+    for (i = 0, node = _stacking_list; node != NULL; i++, node = node->next)
     {
-        x_window *w = node->data;
-
-        ids[i] = [w toplevel_id];
-
+        flags[i] = 0;
         for (j = 0; j < n; j++)
         {
             if (node->data == array[j])
             {
-                seen++;
+                flags[i] = QWM_RS_MOVED;
                 break;
             }
         }
     }
-
-    if(_stacking_list != NULL)
-        XRaiseWindow (x_dpy, ids[0]);
-	if (i > 1)
-	    XRestackWindows (x_dpy, ids, i);
+    [self restack_sorted:flags raise_ok:YES];
 
     [self update_net_client_list_stacking];
 }

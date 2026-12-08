@@ -31,6 +31,7 @@
 #include "moveresize.h"
 #include "attention.h"
 #include "usertime.h"
+#include "layer.h"
 
 #include <X11/Xutil.h>
 
@@ -230,6 +231,7 @@ enum resize_zone {
 - (BOOL) is_animating;
 - (void) set_wm_state:(int)state;
 - (void) raise;
+- (unsigned char) restack_flags;
 - (BOOL) focus:(Time)timestamp;
 - (BOOL) focus:(Time)timestamp raise:(BOOL)flag;
 - (BOOL) focus:(Time)timestamp raise:(BOOL)raise force:(BOOL)force;

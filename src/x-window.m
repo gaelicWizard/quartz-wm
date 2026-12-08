@@ -76,6 +76,7 @@
 - (void) do_uncollapse_and_tell_dock:(BOOL)tell_dock with_animation:(BOOL)anim;
 - (x_list *) transient_group;
 - (x_list *) transient_descendants;
+- (BOOL) on_screen;
 - (void) collapse_transients;
 - (void) uncollapse_transients;
 - (NSString *) resizing_title;
@@ -2833,6 +2834,21 @@ adjust_frame_height (size_t height, int delta, int min_height)
     }
 
     return group;
+}
+
+/* The frame of a window that the window manager or the Dock took off screen does not count as an X sibling. */
+- (BOOL) on_screen
+{
+    return _reparented && _frame_id != 0 && !_removed && !_minimized && !_collapsed_with_parent && !_hidden &&
+           !_animating;
+}
+
+- (unsigned char) restack_flags
+{
+    /* The Dock owns an animating frame, and reparent_out destroys the frame before it clears _reparented. */
+    if (_animating || (_reparented && _frame_id == 0))
+        return QWM_RS_SKIP;
+    return [self on_screen] ? QWM_RS_MAPPED : 0;
 }
 
 - (void) raise
