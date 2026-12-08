@@ -111,6 +111,7 @@ struct qwm_ping {
     NSString *_title;
     NSString *_icon_name;		/* _NET_WM_ICON_NAME, else WM_ICON_NAME, or nil */
     NSString *_visible_name;		/* last _NET_WM_VISIBLE_NAME written, nil for none */
+    NSString *_visible_icon_name;	/* last _NET_WM_VISIBLE_ICON_NAME written, nil for none */
     unsigned _visible_names_known :1;	/* a visible name decision ran for this window */
     int _shortcut_index;		/* 0 for unset */
 

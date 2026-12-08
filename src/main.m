@@ -335,6 +335,7 @@ x_init (void)
     atoms.net_wm_sync_request_counter = XInternAtom (x_dpy, "_NET_WM_SYNC_REQUEST_COUNTER", False);
     atoms.net_wm_user_time = XInternAtom (x_dpy, "_NET_WM_USER_TIME", False);
     atoms.net_wm_user_time_window = XInternAtom (x_dpy, "_NET_WM_USER_TIME_WINDOW", False);
+    atoms.net_wm_visible_icon_name = XInternAtom (x_dpy, "_NET_WM_VISIBLE_ICON_NAME", False);
     atoms.net_wm_visible_name = XInternAtom (x_dpy, "_NET_WM_VISIBLE_NAME", False);
     atoms.net_wm_window_type = XInternAtom (x_dpy, "_NET_WM_WINDOW_TYPE", False);
     atoms.net_wm_window_type_combo = XInternAtom (x_dpy, "_NET_WM_WINDOW_TYPE_COMBO", False);
@@ -1363,6 +1364,7 @@ static void signal_handler_cb(CFRunLoopObserverRef observer __unused,
 
                 [w decorate];
                 [w refresh_attention_level];
+                [w update_visible_names];
             }
         }
         x_update_user_attention ();
@@ -1602,6 +1604,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_USER_TIME";
     if(atom == atoms.net_wm_user_time_window)
         return "_NET_WM_USER_TIME_WINDOW";
+    if(atom == atoms.net_wm_visible_icon_name)
+        return "_NET_WM_VISIBLE_ICON_NAME";
     if(atom == atoms.net_wm_visible_name)
         return "_NET_WM_VISIBLE_NAME";
     if(atom == atoms.net_wm_window_type)

@@ -99,6 +99,8 @@
 - (NSString *) resizing_title;
 - (NSString *) title;
 - (void) title_changed;
+- (NSString *) client_icon_name;
+- (NSString *) dock_title;
 - (X11Rect) validate_frame_rect:(X11Rect)r
                       from_user:(BOOL)uflag constrain:(BOOL)cflag;
 - (X11Rect) frame_inner_rect:(X11Rect)or;
@@ -1592,6 +1594,12 @@ publish_visible_name (Window xwindow_id, Atom atom, BOOL known, NSString **publi
 
     publish_visible_name (_id, atoms.net_wm_visible_name, _visible_names_known, &_visible_name, _title,
                           [self visible_title]);
+
+    /* Publish the Dock tile label for pagers; with the default preference this is the title,
+     * so a differing client icon name requires _NET_WM_VISIBLE_ICON_NAME.
+     */
+    publish_visible_name (_id, atoms.net_wm_visible_icon_name, _visible_names_known, &_visible_icon_name,
+                          [self client_icon_name], [self dock_title]);
     _visible_names_known = YES;
 }
 
@@ -1602,6 +1610,12 @@ publish_visible_name (Window xwindow_id, Atom atom, BOOL known, NSString **publi
         XDeleteProperty (x_dpy, _id, atoms.net_wm_visible_name);
         [_visible_name release];
         _visible_name = nil;
+    }
+    if (_visible_icon_name != nil)
+    {
+        XDeleteProperty (x_dpy, _id, atoms.net_wm_visible_icon_name);
+        [_visible_icon_name release];
+        _visible_icon_name = nil;
     }
     _visible_names_known = NO;
 }
@@ -1669,6 +1683,9 @@ publish_visible_name (Window xwindow_id, Atom atom, BOOL known, NSString **publi
 
     [_icon_name release];
     _icon_name = [new_ retain];
+
+    if (_visible_names_known)
+        [self update_visible_names];
 }
 
 /* Fall back to the title when a client sets an empty icon name. */
@@ -3496,6 +3513,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if(_title != NULL)
         [_title release];
     [_visible_name release];
+    [_visible_icon_name release];
     [_icon_name release];
 
     if(_n_colormap_windows > 0)
