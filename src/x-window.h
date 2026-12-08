@@ -163,6 +163,7 @@ enum resize_zone {
     unsigned _frame_hints_stale :1; /* a hint changed while the window was away */
     unsigned _rebuilding_frame :1;
     unsigned _adopted :1;
+    unsigned _in_below_layer :1;    /* sorts in the below layer */
 
     /* This differs from _current_frame.height in that it is the height
      * when the frame is not shaded.

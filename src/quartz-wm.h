@@ -226,6 +226,7 @@ struct atoms_struct_t {
     Atom net_wm_ping;
     Atom net_wm_state;
     Atom net_wm_state_above;
+    Atom net_wm_state_below;
     Atom net_wm_state_demands_attention;
     Atom net_wm_state_fullscreen;
     Atom net_wm_state_hidden;

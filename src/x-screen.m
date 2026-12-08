@@ -319,9 +319,7 @@ stacking_order_pred (void *item, void *data)
 static int
 window_level_less (const void *a, const void *b)
 {
-    const x_window *x = a, *y = b;
-
-    return qwm_layer_rank (x->_level, 0) > qwm_layer_rank (y->_level, 0);
+    return [(x_window *) a layer_rank] > [(x_window *) b layer_rank];
 }
 
 /* FLAGS has one entry for each window of the sorted _stacking_list, with QWM_RS_MOVED, QWM_RS_FORCED and

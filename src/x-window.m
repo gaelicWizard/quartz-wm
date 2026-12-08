@@ -78,6 +78,7 @@
 - (x_list *) transient_descendants;
 - (BOOL) on_screen;
 - (BOOL) ancestor_above;
+- (BOOL) ancestor_blocks_below;
 - (void) compute_layer;
 - (BOOL) recompute_descendants;
 - (void) layer_recompute:(int)old_level rank:(int)old_rank;
@@ -2044,6 +2045,8 @@ window_type_table (int *n)
         _atoms[n_atoms++] = atoms.net_wm_state_sticky;
     if(_layer.above)
         _atoms[n_atoms++] = atoms.net_wm_state_above;
+    if(_layer.below)
+        _atoms[n_atoms++] = atoms.net_wm_state_below;
     if(_attention.demands)
         _atoms[n_atoms++] = atoms.net_wm_state_demands_attention;
 
@@ -2089,15 +2092,29 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     return NO;
 }
 
-/* Apply the layer to _level. update_frame and a layer change both use it, so both give the same level. */
+- (BOOL) ancestor_blocks_below
+{
+    x_window *w;
+    int steps;
+
+    for (w = _transient_for, steps = 0; w != nil && steps < 32; w = w->_transient_for, steps++)
+    {
+        if ([w layer_rank] >= 0)
+            return YES;
+    }
+    return NO;
+}
+
+/* Apply the layer state. update_frame and a layer change both use it, so both give the same level. */
 - (void) compute_layer
 {
     _level = qwm_layer_level (_type_level, _layer, [self ancestor_above]);
+    _in_below_layer = qwm_layer_in_below (_type_level, _layer, [self ancestor_blocks_below]);
 }
 
 - (int) layer_rank
 {
-    return qwm_layer_rank (_level, 0);
+    return qwm_layer_rank (_level, _in_below_layer);
 }
 
 /* Give each transient descendant the layer of its ancestors. Return YES when the rank of one changed. */
@@ -2215,7 +2232,7 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     if (_removed || _deleted)
         return;
 
-    DB ("window 0x%lx above %u", _id, _layer.above);
+    DB ("window 0x%lx above %u below %u", _id, _layer.above, _layer.below);
 
     [self update_net_wm_state_property];
     [self reevaluate_layer];
@@ -2320,6 +2337,8 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
     {
         if ((Atom) state[i] == atoms.net_wm_state_above)
             qwm_layer_change (&_layer, 0, QWM_NET_WM_STATE_ADD);
+        else if ((Atom) state[i] == atoms.net_wm_state_below)
+            qwm_layer_change (&_layer, 1, QWM_NET_WM_STATE_ADD);
         else if ((Atom) state[i] == atoms.net_wm_state_demands_attention)
             demands = YES;
     }
@@ -2338,9 +2357,10 @@ property_head_holds (Window xwindow_id, Atom atom, long value)
 {
     if (_removed || _deleted)
         return;
-    if (!qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_REMOVE, 0) && !_layer.above)
+    if (!qwm_attention_change_demands (&_attention, QWM_NET_WM_STATE_REMOVE, 0) && !_layer.above && !_layer.below)
         return;
     _layer.above = 0;
+    _layer.below = 0;
     [self update_net_wm_state_property];
 }
 
@@ -2457,8 +2477,8 @@ estimate_title_height (Window xwindow_id)
     }
 
     /* Return before update_frame: a layer change needs no frame rebuild. */
-    if (state == atoms.net_wm_state_above) {
-        [self change_layer:mode below:NO];
+    if (state == atoms.net_wm_state_above || state == atoms.net_wm_state_below) {
+        [self change_layer:mode below:(state == atoms.net_wm_state_below)];
         return;
     }
 
