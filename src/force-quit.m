@@ -214,7 +214,7 @@ force_quit (x_window *w, BOOL offered_local)
 
     /* Drain any events that arrived before the answer or during the property reads above. */
     x_input_run ();
-    if (w->_removed || !w->_not_responding)
+    if (w->_removed || !w->_ping.not_responding)
     {
         [w release];
         return;
@@ -254,7 +254,7 @@ qwm_force_quit_offer (x_window *w, BOOL user)
 
     /* The event drain below runs close requests, which call this function again. */
     if (!force_quit_hung || !force_quit_supported || offer_window != None || offer_running || w->_removed ||
-        !w->_not_responding)
+        !w->_ping.not_responding)
         return;
 
     if (!user && offer_closed_at != 0 && seconds_since (offer_closed_at) < OFFER_COOL_DOWN)
@@ -272,7 +272,7 @@ qwm_force_quit_offer (x_window *w, BOOL user)
     /* Drain any events that arrived during the property reads above before the offer. */
     x_input_run ();
     offer_running = NO;
-    if (w->_removed || !w->_not_responding || offer_window != None)
+    if (w->_removed || !w->_ping.not_responding || offer_window != None)
     {
         [w release];
         return;
@@ -311,7 +311,7 @@ qwm_force_quit_answered (Window xid, BOOL accepted)
         return;
 
     w = x_get_window (xid);
-    if (w != nil && w->_id == xid && !w->_removed && w->_not_responding)
+    if (w != nil && w->_id == xid && !w->_removed && w->_ping.not_responding)
         force_quit (w, local);
 }
 

@@ -1484,7 +1484,7 @@ attention_title (NSString *title)
 /* One mark at a time. A hung window cannot answer the user, so "(Not Responding)" is the more useful mark. */
 - (NSString *) marked_title:(NSString *)title
 {
-    if (_not_responding)
+    if (_ping.not_responding)
         return not_responding_title (title);
     if (_attention_published != QWM_ATTENTION_NONE)
         return attention_title (title);
@@ -1571,11 +1571,11 @@ attention_title (NSString *title)
 {
     Atom *protocols;
     int n, i;
-    BOOL did_ping = _does_net_wm_ping;
+    BOOL did_ping = _ping.supported;
 
     _does_wm_take_focus = NO;
     _does_wm_delete_window = NO;
-    _does_net_wm_ping = NO;
+    _ping.supported = NO;
 
     if (XGetWMProtocols (x_dpy, _id, &protocols, &n) != 0)
     {
@@ -1586,13 +1586,13 @@ attention_title (NSString *title)
             else if (protocols[i] == atoms.wm_delete_window)
                 _does_wm_delete_window = YES;
             else if (protocols[i] == atoms.net_wm_ping)
-                _does_net_wm_ping = YES;
+                _ping.supported = YES;
         }
         XFree (protocols);
     }
 
     /* A client that drops the protocol never answers the pending ping. */
-    if (did_ping && !_does_net_wm_ping && _ping_pending)
+    if (did_ping && !_ping.supported && _ping.pending)
         [self ping_answered];
 }
 
@@ -3423,10 +3423,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
     XSendEvent (x_dpy, _id, False, NoEventMask, &e);
 
-    _ping_pending = YES;
-    _ping_time = timestamp;
-    _ping_user = user;
-    _ping_serial++;
+    _ping.pending = YES;
+    _ping.time = timestamp;
+    _ping.user = user;
+    _ping.serial++;
 
     /* The perform request retains the window until it runs or cancel_ping cancels it. */
     [self performSelector:@selector(ping_timed_out) withObject:nil afterDelay:ping_timeout];
@@ -3436,10 +3436,10 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
 - (void) ping_timed_out
 {
-    unsigned serial = _ping_serial;
+    unsigned serial = _ping.serial;
 
     /* The perform request still holds the window here. */
-    if (_removed || !_ping_pending)
+    if (_removed || !_ping.pending)
         return;
 
     /* x_input_run can remove and release the window. */
@@ -3450,15 +3450,15 @@ adjust_frame_height (size_t height, int delta, int min_height)
      */
     x_input_run ();
 
-    if (!_removed && _ping_pending && _ping_serial == serial)
+    if (!_removed && _ping.pending && _ping.serial == serial)
     {
-        _not_responding = YES;
+        _ping.not_responding = YES;
         [self decorate];
         x_update_window_in_menu (self);
 
         DB("w:%lx does not respond", _id);
 
-        qwm_force_quit_offer (self, _ping_user);
+        qwm_force_quit_offer (self, _ping.user);
 
         /* The requests above can leave events in the Xlib queue, where the socket source does not see them. */
         x_input_run ();
@@ -3470,12 +3470,12 @@ adjust_frame_height (size_t height, int delta, int min_height)
 - (void) ping_answered
 {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(ping_timed_out) object:nil];
-    _ping_pending = NO;
-    _ping_user = NO;
+    _ping.pending = NO;
+    _ping.user = NO;
 
-    if (_not_responding && !_removed)
+    if (_ping.not_responding && !_removed)
     {
-        _not_responding = NO;
+        _ping.not_responding = NO;
         qwm_force_quit_cancel (_id);
         [self decorate];
         x_update_window_in_menu (self);
@@ -3486,9 +3486,9 @@ adjust_frame_height (size_t height, int delta, int min_height)
 - (void) cancel_ping
 {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(ping_timed_out) object:nil];
-    _ping_pending = NO;
-    _ping_user = NO;
-    _not_responding = NO;
+    _ping.pending = NO;
+    _ping.user = NO;
+    _ping.not_responding = NO;
     qwm_force_quit_cancel (_id);
 }
 
@@ -3571,7 +3571,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if (xid != None)
     {
         w = x_get_window (xid);
-        if (w != nil && w->_id == xid && w->_ping_pending && (uint32_t) w->_ping_time == (uint32_t) timestamp)
+        if (w != nil && w->_id == xid && w->_ping.pending && (uint32_t) w->_ping.time == (uint32_t) timestamp)
             [w ping_answered];
         return;
     }
@@ -3586,7 +3586,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
         {
             w = wnode->data;
             /* Xlib sign-extends a 32-bit client message value, but not the time of an event. */
-            if (w->_ping_pending && (uint32_t) w->_ping_time == (uint32_t) timestamp)
+            if (w->_ping.pending && (uint32_t) w->_ping.time == (uint32_t) timestamp)
             {
                 if (match != nil)
                     return;
@@ -3621,16 +3621,16 @@ adjust_frame_height (size_t height, int delta, int min_height)
         XSendEvent (x_dpy, _id, False, 0, &e);
 
         /* ICCCM 4.2.8.1 allows a second WM_DELETE_WINDOW. It does not start the timer again. */
-        if (_ping_pending)
+        if (_ping.pending)
         {
             if (user)
-                _ping_user = YES;
+                _ping.user = YES;
 
             /* A user close shows the alert again at once. A close from any client waits for the cool-down. */
-            if (_not_responding)
+            if (_ping.not_responding)
                 qwm_force_quit_offer (self, user);
         }
-        else if (_does_net_wm_ping && ping_timeout > 0)
+        else if (_ping.supported && ping_timeout > 0)
         {
             [self send_ping:timestamp user:user];
         }

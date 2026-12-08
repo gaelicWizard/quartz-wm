@@ -42,6 +42,16 @@ enum resize_zone {
     RESIZE_ZONE_COUNT
 };
 
+/* Per-window _NET_WM_PING state. */
+struct qwm_ping {
+    unsigned supported :1;      /* WM_PROTOCOLS lists _NET_WM_PING */
+    unsigned pending :1;
+    unsigned not_responding :1;
+    unsigned user :1;           /* close was initiated by direct user input */
+    Time time;
+    unsigned serial;            /* increments per ping so a timer only matches its own ping */
+};
+
 @interface x_window : NSObject
 {
 @public
@@ -113,13 +123,7 @@ enum resize_zone {
     unsigned _icon_from_net_wm :1;
     Pixmap _icon_pixmap_id, _icon_mask_id;
 
-    /* _NET_WM_PING state. _ping_user is set when direct user input asked for the close. */
-    unsigned _does_net_wm_ping :1;
-    unsigned _ping_pending :1;
-    unsigned _not_responding :1;
-    unsigned _ping_user :1;
-    Time _ping_time;
-    unsigned _ping_serial;      /* counts pings, so a timer can tell its own ping from a later one */
+    struct qwm_ping _ping;
 
     /* The PID of the client connection and its start time, both from manage time. A start time of 0 is unknown. */
     pid_t _client_pid;

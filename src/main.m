@@ -1209,7 +1209,7 @@ static void signal_handler_cb(CFRunLoopObserverRef observer __unused,
                 w = w_node->data;
                 if (ping_timeout == 0)
                 {
-                    BOOL was_not_responding = w->_not_responding;
+                    BOOL was_not_responding = w->_ping.not_responding;
 
                     [w cancel_ping];
                     if (was_not_responding)
