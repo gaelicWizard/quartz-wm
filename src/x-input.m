@@ -982,8 +982,17 @@ static void x_event_configure_request(XConfigureRequestEvent *e) {
 
     XWindowChanges client_changes;
 
-    if(w != nil && e->window != w->_id)
-        w = nil;
+    /* Drop requests targeting WM-owned frames/zones and synthetic requests for unmanaged windows so clients cannot
+     * abuse the XConfigureWindow pass-through below with quartz-wm's authority.
+     */
+    if (w != nil && e->window != w->_id) {
+        DB("drop request for frame or zone 0x%lx of 0x%lx", e->window, w->_id);
+        return;
+    }
+    if (w == nil && e->send_event) {
+        DB("drop synthetic request for unmanaged window 0x%lx", e->window);
+        return;
+    }
 
     if(w == nil) {
         /* whatever.. */
