@@ -57,7 +57,7 @@ enum {
     QWM_RS_MOVED = 1,       /* the window changed place in the list, or the caller raises it */
     QWM_RS_MAPPED = 2,      /* the frame is on screen and not animating */
     QWM_RS_SKIP = 4,        /* never restack it: the Dock animates the frame */
-    QWM_RS_FORCED = 8,      /* the returning window can be raised when it is the anchor */
+    QWM_RS_FORCED = 8,      /* the window can be raised when it is the anchor */
     QWM_RS_RETURNING = 16,  /* the window comes back on screen, and its X place can be stale */
 };
 
@@ -66,5 +66,45 @@ enum {
  * goes below the one before it. RAISE_OK lets the first mapped window be raised when it moved.
  */
 extern int qwm_restack_span (const unsigned char *flags, int n, int raise_ok, int *out, int *raise);
+
+/* Action chosen by qwm_restack_request. */
+enum {
+    QWM_RQ_IGNORE = 0,  /* the request changes nothing */
+    QWM_RQ_TOP,         /* to the top of its layer */
+    QWM_RQ_BOTTOM,      /* to the bottom of its layer */
+    QWM_RQ_ABOVE,       /* above the sibling and its group, or the nearest place in its layer */
+    QWM_RQ_BELOW,       /* below the sibling and its group, or the nearest place in its layer */
+};
+
+/* One entry in a top-to-bottom stacking list for qwm_restack_request. */
+struct qwm_rq_entry {
+    int rank;               /* qwm_layer_rank of the window */
+    unsigned block :1;      /* the window to restack, or a transient descendant of it on screen */
+    unsigned ancestor :1;   /* a WM_TRANSIENT_FOR ancestor of the window to restack */
+    unsigned overlap :1;    /* on screen and overlapping a same-layer frame in the block */
+    unsigned group :1;      /* in the transient group of the sibling, outside the block */
+};
+
+/* Compute the new stacking order for moving window W relative to sibling S (-1 for None) using ConfigureWindow
+ * stack MODE over the N-entry list E. Writes N indices into ORDER and returns the QWM_RQ action; leaves ORDER
+ * untouched when returning QWM_RQ_IGNORE.
+ */
+extern int qwm_restack_request (const struct qwm_rq_entry *e, int n, int w, int s, long mode, int *order);
+
+/* Result codes for qwm_restack_flags. */
+enum {
+    QWM_RF_NONE = 0,        /* order unchanged and no raise needed */
+    QWM_RF_RAISE_ONLY,      /* order unchanged, but block may be raised */
+    QWM_RF_CHANGED,         /* stacking order changed */
+};
+
+/* Populate FLAGS (length N) for qwm_restack_span from ORDER and ACTION returned by qwm_restack_request on E.
+ * XQUARTZ_ACTIVE is nonzero when XQuartz is the active application. Returns a QWM_RF result.
+ */
+extern int qwm_restack_flags (const struct qwm_rq_entry *e, int n, const int *order, int action, int xquartz_active,
+                              unsigned char *flags);
+
+/* Return nonzero if ORDER places window W below a same-layer window that was previously below W. */
+extern int qwm_restack_lowered (const struct qwm_rq_entry *e, int n, int w, const int *order);
 
 #endif /* QWM_LAYER_H */

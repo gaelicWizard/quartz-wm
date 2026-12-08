@@ -22,6 +22,7 @@
  * @APPLE_LICENSE_HEADER_END@
  */
 
+#include <X11/X.h>
 #include <X11/extensions/applewmconst.h>
 
 #include "layer.h"
@@ -162,4 +163,182 @@ qwm_restack_span (const unsigned char *flags, int n, int raise_ok, int *out, int
         if (!(flags[i] & QWM_RS_SKIP))
             out[n_out++] = i;
     return n_out;
+}
+
+/* Return the index of non-block entry I after removing all block entries. */
+static int
+rest_index (const struct qwm_rq_entry *e, int i)
+{
+    int j, r = 0;
+
+    for (j = 0; j < i; j++)
+        if (!e[j].block)
+            r++;
+    return r;
+}
+
+int
+qwm_restack_request (const struct qwm_rq_entry *e, int n, int w, int s, long mode, int *order)
+{
+    int i, j, r, p, n_rest = 0, above_overlap = 0, below_overlap = 0, action = QWM_RQ_IGNORE;
+
+    if (w < 0 || w >= n || !e[w].block || s < -1 || s >= n || s == w)
+        return QWM_RQ_IGNORE;
+    /* A window cannot go above or below its own dialog. */
+    if (s >= 0 && e[s].block)
+        return QWM_RQ_IGNORE;
+
+    /* Exclude the block (a window is not occluded by its own dialogs) and other layers from wildcard overlap tests. */
+    for (i = 0; i < n; i++)
+    {
+        if (e[i].block)
+            continue;
+        n_rest++;
+        if (e[i].overlap && e[i].rank == e[w].rank)
+        {
+            if (i < w)
+                above_overlap = 1;
+            if (i > w)
+                below_overlap = 1;
+        }
+    }
+
+    /* Match X server WhereDoIGoInTheStack semantics; caller sets overlap only for on-screen windows. */
+    switch (mode)
+    {
+    case Above:
+        action = s < 0 ? QWM_RQ_TOP : QWM_RQ_ABOVE;
+        break;
+    case Below:
+        action = s < 0 ? QWM_RQ_BOTTOM : QWM_RQ_BELOW;
+        break;
+    case TopIf:
+        if (s >= 0 ? s < w && e[s].overlap : above_overlap)
+            action = QWM_RQ_TOP;
+        break;
+    case BottomIf:
+        if (s >= 0 ? s > w && e[s].overlap : below_overlap)
+            action = QWM_RQ_BOTTOM;
+        break;
+    case Opposite:
+        if (s >= 0)
+        {
+            if (e[s].overlap)
+                action = s < w ? QWM_RQ_TOP : QWM_RQ_BOTTOM;
+        }
+        else if (above_overlap)
+            action = QWM_RQ_TOP;
+        else if (below_overlap)
+            action = QWM_RQ_BOTTOM;
+        break;
+    }
+
+    switch (action)
+    {
+    case QWM_RQ_TOP:
+        p = 0;
+        break;
+    case QWM_RQ_BOTTOM:
+        p = n_rest;
+        break;
+    case QWM_RQ_ABOVE:
+        p = rest_index (e, s);
+        break;
+    case QWM_RQ_BELOW:
+        p = rest_index (e, s) + 1;
+        break;
+    default:
+        return QWM_RQ_IGNORE;
+    }
+
+    /* Keep the sibling's transient group intact by stepping past it; ORDER temporarily holds the non-block indices. */
+    for (i = 0, r = 0; i < n; i++)
+        if (!e[i].block)
+            order[r++] = i;
+    if (action == QWM_RQ_ABOVE)
+        while (p > 0 && e[order[p - 1]].group)
+            p--;
+    if (action == QWM_RQ_BELOW)
+        while (p < n_rest && e[order[p]].group)
+            p++;
+
+    /* Keep W above any same-layer ancestor (cross-layer ancestors are handled by the rank sort below). */
+    for (i = 0, r = 0; i < n; i++)
+    {
+        if (e[i].block)
+            continue;
+        if (e[i].ancestor && e[i].rank == e[w].rank)
+        {
+            if (r < p)
+                p = r;
+            break;
+        }
+        r++;
+    }
+
+    /* Emit non-block windows above P, then W's dialogs above W, then the remaining non-block windows. */
+    j = 0;
+    for (i = 0, r = 0; i < n; i++)
+        if (!e[i].block && r++ < p)
+            order[j++] = i;
+    for (i = 0; i < n; i++)
+        if (e[i].block && i != w)
+            order[j++] = i;
+    order[j++] = w;
+    for (i = 0, r = 0; i < n; i++)
+        if (!e[i].block && r++ >= p)
+            order[j++] = i;
+
+    /* Stable insertion sort by rank preserves layer boundaries without allocation. */
+    for (i = 1; i < n; i++)
+    {
+        int x = order[i];
+
+        for (j = i; j > 0 && e[order[j - 1]].rank < e[x].rank; j--)
+            order[j] = order[j - 1];
+        order[j] = x;
+    }
+
+    return action;
+}
+
+int
+qwm_restack_flags (const struct qwm_rq_entry *e, int n, const int *order, int action, int xquartz_active,
+                   unsigned char *flags)
+{
+    int i, changed = 0, may_raise;
+
+    if (action == QWM_RQ_IGNORE)
+        return QWM_RF_NONE;
+
+    /* Only the moved block may be raised above other applications, and only while XQuartz is active. */
+    may_raise = xquartz_active && (action == QWM_RQ_TOP || action == QWM_RQ_ABOVE);
+
+    for (i = 0; i < n; i++)
+    {
+        flags[i] = 0;
+        if (order[i] != i)
+        {
+            flags[i] = QWM_RS_MOVED;
+            changed = 1;
+        }
+        if (e[order[i]].block)
+            flags[i] |= QWM_RS_MOVED | (may_raise ? QWM_RS_FORCED : 0);
+    }
+
+    if (changed)
+        return QWM_RF_CHANGED;
+    return may_raise ? QWM_RF_RAISE_ONLY : QWM_RF_NONE;
+}
+
+int
+qwm_restack_lowered (const struct qwm_rq_entry *e, int n, int w, const int *order)
+{
+    int i;
+
+    /* Ignore block members and other layers; only a same-layer window moving above W counts as lowering W. */
+    for (i = 0; i < n && order[i] != w; i++)
+        if (!e[order[i]].block && order[i] > w && e[order[i]].rank == e[w].rank)
+            return 1;
+    return 0;
 }

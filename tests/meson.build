@@ -45,7 +45,7 @@ layer_test = executable(
     'layer-test',
     ['layer-test.c', '../src/layer.c'],
     include_directories: include_directories('../src'),
-    dependencies: dependency('applewmproto'),
+    dependencies: [dependency('applewmproto'), xproto_dep],
 )
 test('layer', layer_test)
 
