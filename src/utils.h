@@ -37,6 +37,9 @@ extern int x_get_property_head (Window xwindow_id, Atom atom, long *dest,
                                 unsigned int dest_size, unsigned int min_items);
 extern NSString *x_get_string_property (Window xwindow_id, Atom atom);
 
+/* Return the EWMH name (UTF8_STRING), falling back to the ICCCM name converted to UTF-8 (first string only), or nil. */
+extern NSString *x_get_window_name (Window xwindow_id, Atom ewmh_atom, Atom icccm_atom);
+
 /* Copy a STRING-like property of fewer than SIZE bytes into BUF, with a final NUL. Return the byte count, or -1 for
  * a missing, longer or non-8-bit property.
  */

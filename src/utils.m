@@ -31,6 +31,7 @@
 #include "icon.h"
 
 #include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <math.h>
 
@@ -175,6 +176,42 @@ x_get_string_property (Window xwindow_id, Atom atom)
     }
 
     XFree (data);
+
+    return ret;
+}
+
+NSString *
+x_get_window_name (Window xwindow_id, Atom ewmh_atom, Atom icccm_atom)
+{
+    XTextProperty prop;
+    NSString *ret;
+
+    ret = x_get_string_property (xwindow_id, ewmh_atom);
+    if (ret != nil)
+        return ret;
+
+    prop.value = NULL;
+    if (XGetTextProperty (x_dpy, xwindow_id, &prop, icccm_atom) && prop.value != NULL && prop.nitems > 0)
+    {
+        char **list = NULL;
+        int err, count = 0;
+
+        prop.nitems = strlen ((char *) prop.value);
+        err = Xutf8TextPropertyToTextList (x_dpy, &prop, &list, &count);
+
+        if (err >= Success)
+        {
+            if (count > 0)
+                ret = [NSString stringWithUTF8String:list[0]];
+            if (list != NULL)
+                XFreeStringList (list);
+        }
+        else
+            ret = [NSString stringWithUTF8String:(char *) prop.value];
+    }
+
+    if (prop.value != NULL)
+        XFree (prop.value);
 
     return ret;
 }

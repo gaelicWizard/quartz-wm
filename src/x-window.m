@@ -1545,37 +1545,11 @@ attention_title (NSString *title)
 
 - (void) update_wm_name
 {
-    XTextProperty prop;
     NSString *old, *new_;
 
     old = _title;
 
-    new_ = x_get_string_property (_id, atoms.net_wm_name);
-
-    if (new_ == nil && XGetWMName (x_dpy, _id, &prop) && prop.value)
-    {
-        if (prop.nitems > 0)
-        {
-            char **list;
-            int err, count;
-
-            prop.nitems = strlen((char *) prop.value);
-            err = Xutf8TextPropertyToTextList (x_dpy, &prop, &list, &count);
-
-            if (err >= Success)
-            {
-                if (count > 0)
-                {
-                    new_ = [NSString stringWithUTF8String: list[0]];
-                    XFreeStringList (list);
-                }
-            }
-            else
-                new_ = [NSString stringWithUTF8String:(char *) prop.value];
-
-            XFree (prop.value);
-        }
-    }
+    new_ = x_get_window_name (_id, atoms.net_wm_name, atoms.wm_name);
 
     if (new_ != nil && (old == nil || ![old isEqualToString:new_]))
     {
