@@ -81,6 +81,7 @@ int ping_timeout = 5;        /* Seconds to wait for a _NET_WM_PING reply, 0 for 
 int sync_request_timeout_ms = 200; /* Milliseconds to wait for a resize step, 0 for none */
 BOOL force_quit_hung = YES;  /* Offer to force quit a client that does not answer its ping */
 BOOL urgency_critical = NO;  /* UrgencyHint asks for a critical Dock request */
+BOOL dock_icon_name = NO;    /* Label the Dock tile of a minimized window with its icon name */
 BOOL minimize_on_double_click = YES;
 BOOL show_shortcut = NO;
 BOOL enable_key_equivalents = YES; /* quartz-wm doesn't use this per
@@ -312,6 +313,7 @@ x_init (void)
     atoms.net_wm_action_shade = XInternAtom (x_dpy, "_NET_WM_ACTION_SHADE", False);
     atoms.net_wm_allowed_actions = XInternAtom (x_dpy, "_NET_WM_ALLOWED_ACTIONS", False);
     atoms.net_wm_icon = XInternAtom (x_dpy, "_NET_WM_ICON", False);
+    atoms.net_wm_icon_name = XInternAtom (x_dpy, "_NET_WM_ICON_NAME", False);
     atoms.net_wm_moveresize = XInternAtom (x_dpy, "_NET_WM_MOVERESIZE", False);
     atoms.net_wm_name = XInternAtom (x_dpy, "_NET_WM_NAME", False);
     atoms.net_wm_pid = XInternAtom (x_dpy, "_NET_WM_PID", False);
@@ -359,6 +361,7 @@ x_init (void)
     atoms.wm_colormap_windows = XInternAtom (x_dpy, "WM_COLORMAP_WINDOWS", False);
     atoms.wm_delete_window = XInternAtom (x_dpy, "WM_DELETE_WINDOW", False);
     atoms.wm_hints = XInternAtom (x_dpy, "WM_HINTS", False);
+    atoms.wm_icon_name = XInternAtom (x_dpy, "WM_ICON_NAME", False);
     atoms.wm_name = XInternAtom (x_dpy, "WM_NAME", False);
     atoms.wm_normal_hints = XInternAtom (x_dpy, "WM_NORMAL_HINTS", False);
     atoms.wm_protocols = XInternAtom (x_dpy, "WM_PROTOCOLS", False);
@@ -1313,6 +1316,7 @@ static inline void prefs_read(void) {
         sync_request_timeout_ms = 1000;
     force_quit_hung     = prefs_get_bool (CFSTR (PREFS_FORCE_QUIT_HUNG), force_quit_hung);
     urgency_critical    = prefs_get_bool (CFSTR (PREFS_URGENCY_CRITICAL), urgency_critical);
+    dock_icon_name      = prefs_get_bool (CFSTR (PREFS_DOCK_ICON_NAME), dock_icon_name);
     minimize_on_double_click = prefs_get_bool (CFSTR(PREFS_MINIMIZE_ON_DOUBLE_CLICK), minimize_on_double_click);
     show_shortcut       = prefs_get_bool (CFSTR (PREFS_SHOW_SHORTCUT), show_shortcut);
     enable_key_equivalents = prefs_get_bool (CFSTR (PREFS_ENABLE_KEY_EQUIVALENTS), enable_key_equivalents);
@@ -1496,6 +1500,8 @@ const char *str_for_atom(Atom atom) {
         return "WM_DELETE_WINDOW";
     if(atom == atoms.wm_hints)
         return "WM_HINTS";
+    if(atom == atoms.wm_icon_name)
+        return "WM_ICON_NAME";
     if(atom == atoms.wm_name)
         return "WM_NAME";
     if(atom == atoms.wm_normal_hints)
@@ -1552,6 +1558,8 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_ALLOWED_ACTIONS";
     if(atom == atoms.net_wm_icon)
         return "_NET_WM_ICON";
+    if(atom == atoms.net_wm_icon_name)
+        return "_NET_WM_ICON_NAME";
     if(atom == atoms.net_wm_moveresize)
         return "_NET_WM_MOVERESIZE";
     if(atom == atoms.net_wm_name)

@@ -45,6 +45,7 @@
 
 @interface x_window (local)
 - (void) update_wm_name;
+- (void) update_wm_icon_name;
 - (void) update_wm_protocols;
 - (void) update_user_time_window;
 - (void) update_sync_counter;
@@ -612,6 +613,7 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Set the window name */
     [self update_wm_name];
+    [self update_wm_icon_name];
 
     /* Window grouping hints */
     [self update_parent];
@@ -1640,6 +1642,49 @@ publish_visible_name (Window xwindow_id, Atom atom, BOOL known, NSString **publi
     _title = [new_ retain];
 
     [self title_changed];
+}
+
+- (void) update_wm_icon_name
+{
+    NSString *new_;
+
+    /* A late event can arrive for a window already removed by the error handler. */
+    if (_removed || _deleted)
+    {
+        DB ("w:%lx name event for removed window", _id);
+        return;
+    }
+
+    new_ = x_get_window_name (_id, atoms.net_wm_icon_name, atoms.wm_icon_name);
+
+    /* A BadWindow during the read removes the window reentrantly and returns nil. */
+    if (_removed)
+    {
+        DB ("w:%lx name event for removed window", _id);
+        return;
+    }
+
+    if (new_ == _icon_name || (new_ != nil && [new_ isEqualToString:_icon_name]))
+        return;
+
+    [_icon_name release];
+    _icon_name = [new_ retain];
+}
+
+/* Fall back to the title when a client sets an empty icon name. */
+- (NSString *) client_icon_name
+{
+    return [_icon_name length] > 0 ? _icon_name : _title;
+}
+
+/* Match macOS by labeling minimized windows with their title by default (many clients never update
+ * WM_ICON_NAME); wm_dock_icon_name opts into the ICCCM icon name.
+ */
+- (NSString *) dock_title
+{
+    NSString *base = dock_icon_name ? [self client_icon_name] : _title;
+
+    return [self marked_title:base != nil ? base : @""];
 }
 
 - (void) update_wm_protocols
@@ -3002,6 +3047,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if(atom == atoms.wm_name ||
        atom == atoms.net_wm_name) {
         [self update_wm_name];
+    } else if (atom == atoms.net_wm_icon_name || atom == atoms.wm_icon_name) {
+        [self update_wm_icon_name];
     } else if (atom == atoms.wm_transient_for) {
         [self update_parent];
         [self update_group];
@@ -3449,6 +3496,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     if(_title != NULL)
         [_title release];
     [_visible_name release];
+    [_icon_name release];
 
     if(_n_colormap_windows > 0)
         XFree (_colormap_windows);
@@ -4089,8 +4137,9 @@ adjust_frame_height (size_t height, int delta, int min_height)
     /* The frame stays mapped during the genie, so no unmap ends the drag. End it before the Dock starts. */
     x_input_end_drag (self);
 
-    title_c = strdup([[self title] UTF8String]);
+    title_c = strdup([[self dock_title] UTF8String]);
     assert(title_c);
+    DB ("w:%lx dock title: %s", _id, title_c);
 
     err = qwm_dock_minimize_item_with_title_async (wid, title_c);
     free(title_c);

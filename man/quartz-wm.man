@@ -127,6 +127,10 @@ runs as the user, and its start time matches when the window was first managed.
 The process then gets SIGTERM. If the same process still runs after 5 seconds,
 it gets SIGKILL. Windows already open before quartz-wm started are only
 disconnected.
+.It defaults write __bundle_id_prefix__.X11 wm_dock_icon_name -bool true
+Label a minimized X11 window in the Dock with its icon name instead of its
+window title. The default is false, matching native macOS windows, because
+some applications do not update their icon name when the title changes.
 .It defaults write __bundle_id_prefix__.X11 wm_urgency_critical -bool true
 Make the urgency hint a critical request: the X11 icon in the Dock then
 bounces until you switch to X11. The default is false, and the icon bounces

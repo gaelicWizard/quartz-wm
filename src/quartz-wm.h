@@ -120,6 +120,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #define PREFS_SYNC_REQUEST_TIMEOUT_MS "wm_sync_request_timeout_ms"
 #define PREFS_FORCE_QUIT_HUNG "wm_force_quit_hung"
 #define PREFS_URGENCY_CRITICAL "wm_urgency_critical"
+#define PREFS_DOCK_ICON_NAME "wm_dock_icon_name"
 #define PREFS_MINIMIZE_ON_DOUBLE_CLICK "AppleMiniaturizeOnDoubleClick"
 #define PREFS_SHOW_SHORTCUT "wm_show_shortcut"
 #define PREFS_ENABLE_KEY_EQUIVALENTS "enable_key_equivalents"
@@ -132,6 +133,7 @@ extern int ping_timeout;
 extern int sync_request_timeout_ms;
 extern BOOL force_quit_hung;
 extern BOOL urgency_critical;
+extern BOOL dock_icon_name;
 extern void x_grab_server (Bool do_sync);
 extern void x_ungrab_server (void);
 extern void x_update_meta_modifier (void);
@@ -230,6 +232,7 @@ struct atoms_struct_t {
     Atom net_wm_action_shade;
     Atom net_wm_allowed_actions;
     Atom net_wm_icon;
+    Atom net_wm_icon_name;
     Atom net_wm_moveresize;
     Atom net_wm_name;
     Atom net_wm_pid;
@@ -277,6 +280,7 @@ struct atoms_struct_t {
     Atom wm_colormap_windows;
     Atom wm_delete_window;
     Atom wm_hints;
+    Atom wm_icon_name;
     Atom wm_name;
     Atom wm_normal_hints;
     Atom wm_protocols;
