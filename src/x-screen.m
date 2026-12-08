@@ -308,7 +308,11 @@ type:(const char *)type length:(int)length data:(const long *)data
 
 - (void) update_net_client_list_stacking
 {
-    [self update_client_list:_stacking_list prop:"_NET_CLIENT_LIST_STACKING"];
+    /* _stacking_list is top-to-bottom; EWMH specifies bottom-to-top. */
+    x_list *order = x_list_reverse (x_list_copy (_stacking_list));
+
+    [self update_client_list:order prop:"_NET_CLIENT_LIST_STACKING"];
+    x_list_free (order);
 }
 
 static int
