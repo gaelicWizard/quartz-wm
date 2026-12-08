@@ -35,4 +35,18 @@ extern int qwm_menu_item_index (const unsigned char *named, int count, int posit
 /* Return the window list position for menu item ITEM, or -1 if no such item exists or arguments are out of range. */
 extern int qwm_menu_item_position (const unsigned char *named, int count, int item);
 
+/* Maximum byte length of a single Window menu item. */
+#define QWM_MENU_ITEM_MAX_BYTES 256
+
+/* XAppleWMSetWindowMenuWithShortcuts packs all items into one core request (16-bit length in 4-byte units)
+ * copied onto the stack by libAppleWM; reserve 64 bytes for the request header.
+ */
+#define QWM_MENU_REQUEST_MAX_BYTES (65535L * 4 - 64)
+
+/* Pack items in list order within BUDGET bytes (adding 2 bytes per item for shortcut and NUL).
+ * LEN[i] is the item byte length or -1 if unnamed. Sets NAMED[i] to 1 for items that fit, 0 for unnamed
+ * or overflowing items, and returns the item count.
+ */
+extern int qwm_menu_fit (const long *len, int count, long budget, unsigned char *named);
+
 #endif /* QWM_WINMENU_H */

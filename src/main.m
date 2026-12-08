@@ -31,6 +31,7 @@
 #include "x-list.h"
 #include "frame.h"
 #include "utils.h"
+#include "names.h"
 #include "winmenu.h"
 #import "x-screen.h"
 #import "x-window.h"
@@ -487,91 +488,159 @@ x_current_timestamp (void)
 
 static x_list *window_menu;
 
-/* Return a malloc'd array with one entry per window in window_menu, nonzero for a window with a menu item. Set *COUNT
- * to the entry count, 0 when it returns NULL.
+/* Snapshot of window_menu items shared by menu updates, check-mark updates, and activation
+ * so all three agree on item indices.
  */
-static unsigned char *
-window_menu_named (int *count)
-{
-    unsigned char *named;
-    x_list *node;
-    int n, i;
+struct window_menu_items {
+    int count;                  /* windows in window_menu */
+    unsigned char *named;       /* one entry per window, nonzero for a window with an item */
+    int nitems;
+    const char **items;         /* each item truncated to QWM_MENU_ITEM_MAX_BYTES, NUL-terminated */
+    char *shortcuts;
+    char *text;
+};
 
-    *count = 0;
+static void
+window_menu_items_free (struct window_menu_items *m)
+{
+    free (m->named);
+    free (m->items);
+    free (m->shortcuts);
+    free (m->text);
+    memset (m, 0, sizeof *m);
+}
+
+/* Return NO on allocation failure. When WITH_ITEMS is YES, also populate the item buffers and log overflow. */
+static BOOL
+window_menu_items_build (struct window_menu_items *m, BOOL with_items)
+{
+    const char **texts = NULL;
+    long *len = NULL;
+    size_t total = 0;
+    char *p;
+    x_list *node;
+    int n, i, k, named_count = 0;
+
+    memset (m, 0, sizeof *m);
 
     n = x_list_length (window_menu);
     if (n <= 0)
-        return NULL;
+        return YES;
 
-    named = malloc (n);
-    if (named == NULL)
-        return NULL;
+    texts = malloc (n * sizeof *texts);
+    len = malloc (n * sizeof *len);
+    m->named = malloc (n);
+    if (texts == NULL || len == NULL || m->named == NULL)
+        goto fail;
 
     for (i = 0, node = window_menu; node != NULL; node = node->next, i++)
     {
         x_window *w = node->data;
+        NSString *title = [w menu_title];
 
-        named[i] = [w menu_title] != nil;
+        texts[i] = NULL;
+        len[i] = -1;
+        if (title == nil)
+            continue;
+
+        texts[i] = [title UTF8String];
+        len[i] = (long) strlen (texts[i]);
+        if (len[i] > QWM_MENU_ITEM_MAX_BYTES)
+            len[i] = MAX (0, qwm_utf8_text_len (texts[i], QWM_MENU_ITEM_MAX_BYTES, 1));
+        named_count++;
     }
 
-    *count = n;
-    return named;
+    m->nitems = qwm_menu_fit (len, n, QWM_MENU_REQUEST_MAX_BYTES, m->named);
+    if (with_items && m->nitems < named_count)
+        qwm_log_warning ("window menu full: %d windows left out", named_count - m->nitems);
+
+    if (with_items && m->nitems > 0)
+    {
+        for (i = 0; i < n; i++)
+            if (m->named[i])
+                total += len[i] + 1;
+
+        m->items = malloc (m->nitems * sizeof *m->items);
+        m->shortcuts = malloc (m->nitems);
+        m->text = malloc (total);
+        if (m->items == NULL || m->shortcuts == NULL || m->text == NULL)
+            goto fail;
+
+        /* libAppleWM measures each item with strlen (). */
+        p = m->text;
+        for (i = 0, k = 0, node = window_menu; node != NULL; node = node->next, i++)
+        {
+            x_window *w = node->data;
+
+            if (!m->named[i])
+                continue;
+
+            memcpy (p, texts[i], len[i]);
+            p[len[i]] = '\0';
+            m->items[k] = p;
+            m->shortcuts[k] = w->_shortcut_index;
+            p += len[i] + 1;
+            k++;
+        }
+    }
+
+    m->count = n;
+    free (texts);
+    free (len);
+    return YES;
+
+fail:
+    free (texts);
+    free (len);
+    window_menu_items_free (m);
+    return NO;
 }
 
 static void
-x_update_window_menu_focused (void)
+window_menu_set_check (const struct window_menu_items *m)
 {
-    unsigned char *named;
-    int count, m, item = -1;
+    int pos, item = -1;
 
-    named = window_menu_named (&count);
-
-    if (_is_active && named != NULL)
+    if (_is_active && m->count > 0)
     {
-        m = x_list_length (x_list_find (window_menu, _active_window));
-        if (m > 0)
-            item = qwm_menu_item_index (named, count, count - m);
+        pos = x_list_length (x_list_find (window_menu, _active_window));
+        if (pos > 0)
+            item = qwm_menu_item_index (m->named, m->count, m->count - pos);
     }
-
-    free (named);
 
     XAppleWMSetWindowMenuCheck (x_dpy, item);
 }
 
 static void
+x_update_window_menu_focused (void)
+{
+    struct window_menu_items m;
+
+    /* Keep the previous check mark rather than clearing it. */
+    if (!window_menu_items_build (&m, NO))
+        return;
+
+    window_menu_set_check (&m);
+    window_menu_items_free (&m);
+}
+
+static void
 x_update_window_menu (void)
 {
-    int nitems, i;
-    const char **items = NULL;
-    char *shortcuts = NULL;
-    x_list *node;
+    struct window_menu_items m;
+    int i;
 
-    nitems = x_list_length (window_menu);
-    if (nitems > 0)
-    {
-        items = alloca (sizeof (char *) * nitems);
-        shortcuts = alloca (sizeof (char) * nitems);
+    /* Keep the previous menu rather than sending an empty one. */
+    if (!window_menu_items_build (&m, YES))
+        return;
 
-        for (i = 0, node = window_menu; node != NULL; node = node->next)
-        {
-            x_window *w = node->data;
-            NSString *title = [w menu_title];
+    for (i = 0; i < m.nitems; i++)
+        DB("window menu item %d: %s", i, m.items[i]);
 
-            if (title != nil)
-            {
-                items[i] = [title UTF8String];
-                shortcuts[i] = w->_shortcut_index;
-                DB("window menu item %d: %s", i, items[i]);
-                i++;
-            }
-            else
-                nitems--;
-        }
-    }
+    XAppleWMSetWindowMenuWithShortcuts (x_dpy, m.nitems, m.items, m.shortcuts);
+    window_menu_set_check (&m);
 
-    XAppleWMSetWindowMenuWithShortcuts (x_dpy, nitems, items, shortcuts);
-
-    x_update_window_menu_focused ();
+    window_menu_items_free (&m);
 }
 
 void
@@ -608,14 +677,15 @@ x_remove_window_from_menu (id w)
 void
 x_activate_window_in_menu (int n, Time timestamp)
 {
-    unsigned char *named;
+    struct window_menu_items m;
     x_list *node;
     x_window *w;
-    int count, position;
+    int position;
 
-    named = window_menu_named (&count);
-    position = qwm_menu_item_position (named, count, n);
-    free (named);
+    if (!window_menu_items_build (&m, NO))
+        return;
+    position = qwm_menu_item_position (m.named, m.count, n);
+    window_menu_items_free (&m);
 
     if (position < 0)
         return;

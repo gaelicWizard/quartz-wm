@@ -70,10 +70,57 @@ test_index (void)
     CHECK (qwm_menu_item_index (after_removal, 2, 1) == 1);
 }
 
+static void
+test_fit (void)
+{
+    unsigned char named[4];
+
+    {
+        static const long len[] = { -1, -1 };
+        CHECK (qwm_menu_fit (len, 2, 100, named) == 0);
+        CHECK (named[0] == 0 && named[1] == 0);
+    }
+    {
+        static const long len[] = { 3, 4, 5 };
+        CHECK (qwm_menu_fit (len, 3, 100, named) == 3);
+        CHECK (named[0] == 1 && named[1] == 1 && named[2] == 1);
+
+        /* An exact fit: 5 + 6 + 7 bytes. */
+        CHECK (qwm_menu_fit (len, 3, 18, named) == 3);
+        CHECK (named[2] == 1);
+
+        /* The last item does not fit. */
+        CHECK (qwm_menu_fit (len, 3, 17, named) == 2);
+        CHECK (named[0] == 1 && named[1] == 1 && named[2] == 0);
+    }
+    {
+        /* Once an item overflows the budget, all subsequent items are omitted even if shorter. */
+        static const long len[] = { 3, -1, 50, 1 };
+        CHECK (qwm_menu_fit (len, 4, 20, named) == 1);
+        CHECK (named[0] == 1 && named[1] == 0 && named[2] == 0 && named[3] == 0);
+    }
+    {
+        static const long len[] = { 0 };
+        CHECK (qwm_menu_fit (len, 0, 100, named) == 0);
+        CHECK (qwm_menu_fit (NULL, 1, 100, named) == 0);
+        CHECK (qwm_menu_fit (len, 1, 100, NULL) == 0);
+        CHECK (qwm_menu_fit (len, 1, 1, named) == 0);
+        CHECK (named[0] == 0);
+        CHECK (qwm_menu_fit (len, 1, 100, named) == 1);
+        CHECK (named[0] == 1);
+    }
+    {
+        static const long len[] = { LONG_MAX };
+        CHECK (qwm_menu_fit (len, 1, 100, named) == 0);
+        CHECK (named[0] == 0);
+    }
+}
+
 int
 main (void)
 {
     test_index ();
+    test_fit ();
 
     if (failures)
     {

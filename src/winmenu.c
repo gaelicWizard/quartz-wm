@@ -25,6 +25,7 @@
 #include "winmenu.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 int
 qwm_menu_item_index (const unsigned char *named, int count, int position)
@@ -60,4 +61,34 @@ qwm_menu_item_position (const unsigned char *named, int count, int item)
     }
 
     return -1;
+}
+
+int
+qwm_menu_fit (const long *len, int count, long budget, unsigned char *named)
+{
+    long total = 0;
+    int i, items = 0, full = 0;
+
+    if (len == NULL || named == NULL || count <= 0)
+        return 0;
+
+    for (i = 0; i < count; i++)
+    {
+        named[i] = 0;
+        if (len[i] < 0)
+            continue;
+
+        /* Stop at the first item that does not fit to preserve list order; xAppleWMSetWindowMenuReq.nitems is a CARD16. */
+        if (full || items >= UINT16_MAX || budget - total < 2 || len[i] > budget - total - 2)
+        {
+            full = 1;
+            continue;
+        }
+
+        named[i] = 1;
+        total += len[i] + 2;
+        items++;
+    }
+
+    return items;
 }
