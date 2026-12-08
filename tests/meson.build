@@ -27,6 +27,13 @@ hung_test = executable(
 )
 test('hung', hung_test)
 
+names_test = executable(
+    'names-test',
+    ['names-test.c', '../src/names.c'],
+    include_directories: include_directories('../src'),
+)
+test('names', names_test)
+
 attention_test = executable(
     'attention-test',
     ['attention-test.c', '../src/attention.c'],
