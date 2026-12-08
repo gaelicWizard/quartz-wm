@@ -1399,27 +1399,33 @@ window_level_less (const void *a, const void *b)
 
 - (void) raise_all
 {
-    x_list *node;
-    Window *ids;
-    int id_count, i;
+    x_list *order = NULL, *node;
+    unsigned char *flags;
+    size_t count;
 
-    id_count = x_list_length (_window_list);
-    ids = alloca (id_count * sizeof (Window));
-
-    for (i = 0, node = _window_list; node != NULL; node = node->next)
+    /* Keep the layers. The stable sort keeps the stacking order inside one layer. */
+    for (node = _stacking_list; node != NULL; node = node->next)
     {
         x_window *w = node->data;
 
-        if (!w->_deleted && i < id_count)
-            ids[i++] = [w toplevel_id];
+        if (!w->_removed && !w->_deleted)
+            order = x_list_prepend (order, w);
+    }
+    order = x_list_sort (x_list_reverse (order), window_level_less);
+
+    /* restack_layers compares against the stacking list, so the list follows the new X order. */
+    x_list_free (_stacking_list);
+    _stacking_list = order;
+
+    count = x_list_length (_stacking_list);
+    if (count > 0)
+    {
+        flags = alloca (count);
+        memset (flags, QWM_RS_MOVED, count);
+        [self restack_sorted:flags raise_ok:YES];
     }
 
-    if (i > 0)
-    {
-        XRaiseWindow (x_dpy, ids[0]);
-        if (i > 1)
-            XRestackWindows (x_dpy, ids, i);
-    }
+    [self update_net_client_list_stacking];
 }
 
 - (void) hide_all
