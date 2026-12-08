@@ -65,6 +65,7 @@ extern void qwm_log_init(const char *prefs_domain);
 #include "x-list.h"
 #include "x11-geometry.h"
 #include "dock-support.h"
+#include "usertime.h"
 
 #define X_ROOT_WINDOW_EVENTS				\
 (SubstructureRedirectMask | SubstructureNotifyMask	\
@@ -155,6 +156,12 @@ extern void x_change_window_count (int delta);
 extern int x_allocate_window_shortcut (void);
 extern void x_release_window_shortcut (int x);
 extern Time x_current_timestamp (void);
+extern void x_note_user_time (Time t);
+extern const struct qwm_user_time *x_get_user_time (void);
+extern BOOL x_is_wm_owned_window (Window xwindow_id);
+extern void x_release_user_time_window (Window xwindow_id);
+extern void x_forget_user_time_window (Window xwindow_id);
+extern void x_note_window_user_time (Window xwindow_id, Time event_time);
 
 extern Display *x_dpy;
 extern unsigned int x_meta_mod;
@@ -223,6 +230,8 @@ struct atoms_struct_t {
     Atom net_wm_state_skip_pager;
     Atom net_wm_state_skip_taskbar;
     Atom net_wm_state_sticky;
+    Atom net_wm_user_time;
+    Atom net_wm_user_time_window;
     Atom net_wm_window_type;
     Atom net_wm_window_type_combo;
     Atom net_wm_window_type_desktop;

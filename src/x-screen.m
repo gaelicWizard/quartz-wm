@@ -605,6 +605,7 @@ window_level_less (const void *a, const void *b)
 
         w->_removed = YES;
         [w cancel_ping];
+        [w drop_user_time_window];
         [w reparent_out];
 
         if (w->_focused)

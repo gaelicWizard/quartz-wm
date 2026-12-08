@@ -123,6 +123,9 @@ enum resize_zone {
     pid_t _client_pid;
     uint64_t _client_pid_start;
 
+    /* The window that holds _NET_WM_USER_TIME for this client window, or None for the client window itself. */
+    Window _user_time_window;
+
 @private
     /* Attention state, and the level of this window at the last attention_changed: */
     struct qwm_attention _attention;
@@ -243,6 +246,7 @@ enum resize_zone {
 - (void) do_close:(Time)timestamp user:(BOOL)user;
 + (void) ping_reply:(Window)xid time:(Time)timestamp;
 - (void) cancel_ping;
+- (void) drop_user_time_window;
 - (NSString *) menu_title;
 - (qwm_attention_level) published_attention_level;
 - (void) mark_adopted;

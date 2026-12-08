@@ -407,6 +407,9 @@ x_event_button (XButtonEvent *e)
     if (w == nil || e->send_event)
         return;
 
+    if (e->type == ButtonPress)
+        x_note_user_time (e->time);
+
     if (e->window == w->_id)
     {
         /* Swallow the first activating click. Since the X server activates
@@ -659,6 +662,10 @@ x_event_key (XKeyEvent *e)
 {
     int grave_code = XKeysymToKeycode (x_dpy, XK_grave);
 
+    /* quartz-wm gets a key only through its own grabs. */
+    if (e->type == KeyPress && !e->send_event)
+        x_note_user_time (e->time);
+
     if(grave_code != 0 && grave_code == (int) e->keycode && x_meta_mod != 0)
     {
         if(e->state == (ShiftMask | x_meta_mod)) {
@@ -680,8 +687,22 @@ x_event_key (XKeyEvent *e)
 static void
 x_event_property_notify (XPropertyEvent *e)
 {
-    x_window *w = x_get_window (e->window);
+    x_window *w;
 
+    if (e->atom == atoms.net_wm_user_time)
+    {
+        x_window *a = x_get_active_window ();
+
+        /* EWMH 5.15: the client that has the active window updates the value at each user action. A background
+         * client or a forged event must not refuse the windows of other clients.
+         */
+        if (!e->send_event && e->state == PropertyNewValue && x_get_is_active () && a != nil && a->_focused
+            && e->window == (a->_user_time_window != None ? a->_user_time_window : a->_id))
+            x_note_window_user_time (e->window, e->time);
+        return;
+    }
+
+    w = x_get_window (e->window);
     if (w == nil || e->window != w->_id)
         return;
 
@@ -734,8 +755,15 @@ static void x_event_client_message (XClientMessageEvent *e) {
 static void
 x_event_destroy_notify (XDestroyWindowEvent *e)
 {
-    x_window *w = x_get_window (e->window);
+    x_window *w;
 
+    /* A managed client window can also be the user-time window of another client. Any client can send a
+     * DestroyNotify to the root.
+     */
+    if (!e->send_event)
+        x_forget_user_time_window (e->window);
+
+    w = x_get_window (e->window);
     if (w == nil || e->window != w->_id)
         return;
 
@@ -1030,6 +1058,12 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
                 DB("kind %d arg %d", e->kind, e->arg);
             }
 
+            /* A controller event comes from a user action in X11.app. X11.app also sends WindowMenuNotify after
+             * each menu update, which no user action causes.
+             */
+            if (e->kind != AppleWMWindowMenuNotify)
+                x_note_user_time (e->time);
+
             switch (e->kind)
         {
                 x_window *w;
@@ -1107,6 +1141,7 @@ x_event_apple_wm_notify (XAppleWMNotifyEvent *e)
         {
             case AppleWMIsActive:
                 last_activation_time = e->time;
+                x_note_user_time (e->time);
                 x_set_is_active (YES);
                 break;
 

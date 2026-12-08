@@ -45,6 +45,7 @@
 @interface x_window (local)
 - (void) update_wm_name;
 - (void) update_wm_protocols;
+- (void) update_user_time_window;
 - (void) update_wm_hints;
 - (void) update_icon;
 - (void) schedule_icon_update:(NSTimeInterval)delay;
@@ -599,6 +600,9 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
 
     /* Update wm_protocols */
     [self update_wm_protocols];
+
+    /* Select the user-time window before any read of the user time, so a change between the two is not lost. */
+    [self update_user_time_window];
 
     /* An adopted window existed before this quartz-wm, and its process can differ from the one that created it. */
     if (!flag)
@@ -2682,6 +2686,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
         [self update_frame];
     } else if(atom == atoms.wm_protocols) {
         [self update_wm_protocols];
+    } else if (atom == atoms.net_wm_user_time_window) {
+        [self update_user_time_window];
     } else if (atom == atoms.native_window_id) {
         _osx_id = XP_NULL_NATIVE_WINDOW_ID;
 
@@ -3186,6 +3192,54 @@ adjust_frame_height (size_t height, int delta, int min_height)
     _ping_user = NO;
     _not_responding = NO;
     qwm_force_quit_cancel (_id);
+}
+
+/* EWMH 5.16: the client keeps _NET_WM_USER_TIME on a separate window, so a key press does not wake every client that
+ * watches the toplevel.
+ */
+- (void) update_user_time_window
+{
+    long data;
+    Window utw = None, old = _user_time_window;
+
+    if (_removed || _deleted)
+        return;
+
+    if (x_get_property_head (_id, atoms.net_wm_user_time_window, &data, 1, 1) == 1)
+        utw = (Window) (uint32_t) data;
+
+    if (_removed || _deleted)
+        return;
+
+    /* XSelectInput replaces the mask that quartz-wm set, so a client must not make it reselect its own windows. The
+     * client window already has PropertyChangeMask.
+     */
+    if (utw == _id || (utw != None && x_is_wm_owned_window (utw)))
+        utw = None;
+
+    if (utw == old)
+        return;
+
+    _user_time_window = utw;
+    DB("window 0x%lx user time window 0x%lx", _id, utw);
+
+    if (old != None)
+        x_release_user_time_window (old);
+
+    /* The error handler ignores a BadWindow for an id that x_get_window does not know. */
+    if (utw != None)
+        XSelectInput (x_dpy, utw, PropertyChangeMask | StructureNotifyMask);
+}
+
+- (void) drop_user_time_window
+{
+    Window old = _user_time_window;
+
+    if (old == None)
+        return;
+
+    _user_time_window = None;
+    x_release_user_time_window (old);
 }
 
 /* A reply only clears the state of a pending ping, so a forged reply cannot start any action. */

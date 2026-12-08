@@ -30,6 +30,7 @@
 #include "attention.h"
 #include "x-list.h"
 #include "frame.h"
+#include "utils.h"
 #import "x-screen.h"
 #import "x-window.h"
 #import "force-quit.h"
@@ -170,6 +171,9 @@ x_error_handler (Display *dpy, XErrorEvent *e)
 
     if (e->error_code == BadWindow || e->error_code == BadDrawable)
     {
+        if (e->error_code == BadWindow)
+            x_forget_user_time_window (e->resourceid);
+
         w = x_get_window (e->resourceid);
 
         if (w != nil && ! w->_removed)
@@ -314,6 +318,8 @@ x_init (void)
     atoms.net_wm_state_skip_pager = XInternAtom (x_dpy, "_NET_WM_STATE_SKIP_PAGER", False);
     atoms.net_wm_state_skip_taskbar = XInternAtom (x_dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
     atoms.net_wm_state_sticky = XInternAtom (x_dpy, "_NET_WM_STATE_STICKY", False);
+    atoms.net_wm_user_time = XInternAtom (x_dpy, "_NET_WM_USER_TIME", False);
+    atoms.net_wm_user_time_window = XInternAtom (x_dpy, "_NET_WM_USER_TIME_WINDOW", False);
     atoms.net_wm_window_type = XInternAtom (x_dpy, "_NET_WM_WINDOW_TYPE", False);
     atoms.net_wm_window_type_combo = XInternAtom (x_dpy, "_NET_WM_WINDOW_TYPE_COMBO", False);
     atoms.net_wm_window_type_desktop = XInternAtom (x_dpy, "_NET_WM_WINDOW_TYPE_DESKTOP", False);
@@ -782,6 +788,110 @@ x_set_is_active (BOOL state)
     _is_active = state;
 
     x_update_window_menu_focused ();
+}
+
+
+/* Focus-stealing prevention */
+
+/* One reference for all windows: EWMH gives each window a user time, but focus moves between clients. */
+static struct qwm_user_time user_time;
+
+void
+x_note_user_time (Time t)
+{
+    /* Time is wider than the 32-bit server time. */
+    qwm_user_time_note (&user_time, (uint32_t) t);
+}
+
+const struct qwm_user_time *
+x_get_user_time (void)
+{
+    return &user_time;
+}
+
+BOOL
+x_is_wm_owned_window (Window xwindow_id)
+{
+    x_list *node;
+
+    if (x_get_screen_with_root (xwindow_id) != nil || x_get_window (xwindow_id) != nil)
+        return YES;
+
+    for (node = screen_list; node != NULL; node = node->next)
+    {
+        x_screen *s = node->data;
+
+        if (s->_net_wm_window == xwindow_id)
+            return YES;
+    }
+
+    return NO;
+}
+
+static BOOL
+x_user_time_window_in_use (Window xwindow_id)
+{
+    x_list *s_node, *w_node;
+
+    for (s_node = screen_list; s_node != NULL; s_node = s_node->next)
+    {
+        x_screen *s = s_node->data;
+
+        for (w_node = s->_window_list; w_node != NULL; w_node = w_node->next)
+        {
+            x_window *w = w_node->data;
+
+            if (!w->_removed && w->_user_time_window == xwindow_id)
+                return YES;
+        }
+    }
+
+    return NO;
+}
+
+void
+x_release_user_time_window (Window xwindow_id)
+{
+    /* Several toplevels of one client can share one user-time window. The client can also reuse the id of a
+     * destroyed window for a window that quartz-wm manages.
+     */
+    if (x_user_time_window_in_use (xwindow_id) || x_is_wm_owned_window (xwindow_id))
+        return;
+
+    XSelectInput (x_dpy, xwindow_id, NoEventMask);
+}
+
+void
+x_forget_user_time_window (Window xwindow_id)
+{
+    x_list *s_node, *w_node;
+
+    /* The window is gone, so this sends no request. */
+    for (s_node = screen_list; s_node != NULL; s_node = s_node->next)
+    {
+        x_screen *s = s_node->data;
+
+        for (w_node = s->_window_list; w_node != NULL; w_node = w_node->next)
+        {
+            x_window *w = w_node->data;
+
+            if (w->_user_time_window == xwindow_id)
+                w->_user_time_window = None;
+        }
+    }
+}
+
+void
+x_note_window_user_time (Window xwindow_id, Time event_time)
+{
+    long data;
+
+    if (x_get_property_head (xwindow_id, atoms.net_wm_user_time, &data, 1, 1) != 1)
+        return;
+
+    qwm_user_time_note_reported (&user_time, (uint32_t) data, (uint32_t) event_time);
+    DB("window 0x%lx user time %u event %u reference %u", xwindow_id, (uint32_t) data, (uint32_t) event_time,
+       user_time.last);
 }
 
 void
@@ -1300,6 +1410,10 @@ const char *str_for_atom(Atom atom) {
         return "_NET_WM_STATE_SKIP_TASKBAR";
     if(atom == atoms.net_wm_state_sticky)
         return "_NET_WM_STATE_STICKY";
+    if(atom == atoms.net_wm_user_time)
+        return "_NET_WM_USER_TIME";
+    if(atom == atoms.net_wm_user_time_window)
+        return "_NET_WM_USER_TIME_WINDOW";
     if(atom == atoms.net_wm_window_type)
         return "_NET_WM_WINDOW_TYPE";
     if(atom == atoms.net_wm_window_type_combo)
