@@ -100,7 +100,6 @@ static const char *net_wm_supported[] = {
     "_NET_WM_STATE_SHADED",
     "_NET_WM_STATE_SKIP_PAGER",
     "_NET_WM_STATE_SKIP_TASKBAR",
-    "_NET_WM_STATE_STICKY",
     "_NET_WM_USER_TIME",
     "_NET_WM_USER_TIME_WINDOW",
     "_NET_WM_VISIBLE_ICON_NAME",
