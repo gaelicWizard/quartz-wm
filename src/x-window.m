@@ -2670,6 +2670,15 @@ estimate_title_height (Window xwindow_id)
     } else if (state == atoms.net_wm_state_skip_pager) {
         /* The type of the window and its modal state set this flag again at each frame build. */
         _skip_pager = (mode == 1 || (mode == 2 && !_skip_pager));
+    } else if (state == atoms.net_wm_state_hidden) {
+        /* EWMH leaves HIDDEN to the window manager, but a pager or a taskbar asks for it as for an iconify. The
+         * collapse and the uncollapse write the state themselves.
+         */
+        if (mode == 1 || (mode == 2 && !_minimized))
+            [self do_collapse];
+        else if (_minimized)
+            [self do_uncollapse];
+        return;
     } else if(state == atoms.net_wm_state_maximized_horz ||
               state == atoms.net_wm_state_maximized_vert) {
         BOOL maximized = [self is_maximized];
@@ -4077,6 +4086,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
 
     XUnmapWindow (x_dpy, _frame_id);
     [self set_wm_state:IconicState];
+    [self update_net_wm_state_property];
     [self map_unmap_client];
 
     [self collapse_transients];
@@ -4219,6 +4229,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     _minimized = !success;
 
     DB("success:%s", success ? "YES" : "NO");
+    [self update_net_wm_state_property];
 
     XDeleteProperty (x_dpy, _frame_id, atoms.apple_no_order_in);
 
