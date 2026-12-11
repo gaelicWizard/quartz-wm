@@ -73,6 +73,9 @@
 - (xp_frame_class) get_xp_frame_class;
 - (void) map_unmap_client;
 - (BOOL) is_maximized;
+- (BOOL) is_maximized_horz;
+- (BOOL) is_maximized_vert;
+- (void) maximize_axis:(BOOL)horz mode:(int)mode;
 - (BOOL) is_maximized_rect:(X11Rect)r;
 - (BOOL) can_shade;
 - (BOOL) frame_rebuild_deferred;
@@ -2136,7 +2139,8 @@ window_type_table (int *n)
     long _atoms[32];
     int i, n;
     BOOL shaded = NO;
-    BOOL maximized = NO;
+    BOOL maximized_horz = NO;
+    BOOL maximized_vert = NO;
     BOOL fullscreen = NO;
 
     n = x_get_property (_id, atoms.net_wm_state, _atoms, 32, 0);
@@ -2152,9 +2156,10 @@ window_type_table (int *n)
             _skip_pager = YES;
         else if ((Atom)_atoms[i] == atoms.net_wm_state_fullscreen)
             fullscreen = YES;
-        else if ((Atom)_atoms[i] == atoms.net_wm_state_maximized_horz ||
-                 (Atom)_atoms[i] == atoms.net_wm_state_maximized_vert)
-            maximized = YES;
+        else if ((Atom)_atoms[i] == atoms.net_wm_state_maximized_horz)
+            maximized_horz = YES;
+        else if ((Atom)_atoms[i] == atoms.net_wm_state_maximized_vert)
+            maximized_vert = YES;
         else if ((Atom)_atoms[i] == atoms.net_wm_state_sticky)
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_STATIONARY;
     }
@@ -2162,8 +2167,13 @@ window_type_table (int *n)
     if(_frame_attr & XP_FRAME_ATTR_ZOOM) {
         if(fullscreen)
             [self do_fullscreen:YES]; // Can set !_shadable
-        else if(maximized)
-            [self do_maximize];
+        else
+        {
+            if (maximized_horz)
+                [self maximize_axis:YES mode:1];
+            if (maximized_vert)
+                [self maximize_axis:NO mode:1];
+        }
     }
 
     if (_shaded && !shaded)
@@ -2191,10 +2201,10 @@ window_type_table (int *n)
         _atoms[n_atoms++] = atoms.net_wm_state_skip_taskbar;
     if(_fullscreen)
         _atoms[n_atoms++] = atoms.net_wm_state_fullscreen;
-    if([self is_maximized]) {
+    if([self is_maximized_horz])
         _atoms[n_atoms++] = atoms.net_wm_state_maximized_horz;
+    if([self is_maximized_vert])
         _atoms[n_atoms++] = atoms.net_wm_state_maximized_vert;
-    }
     if(_frame_behavior == XP_FRAME_CLASS_BEHAVIOR_STATIONARY)
         _atoms[n_atoms++] = atoms.net_wm_state_sticky;
     if(_layer.above)
@@ -2681,11 +2691,7 @@ estimate_title_height (Window xwindow_id)
         return;
     } else if(state == atoms.net_wm_state_maximized_horz ||
               state == atoms.net_wm_state_maximized_vert) {
-        BOOL maximized = [self is_maximized];
-        if(mode == 1 || (mode == 2 && !maximized))
-            [self do_maximize];
-        else if(maximized)
-            [self do_zoom];
+        [self maximize_axis:state == atoms.net_wm_state_maximized_horz mode:mode];
     } else if(state == atoms.net_wm_state_sticky) {
         if(mode == 1 || (mode == 2 && _frame_behavior != XP_FRAME_CLASS_BEHAVIOR_STATIONARY))
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_STATIONARY;
@@ -4398,6 +4404,65 @@ adjust_frame_height (size_t height, int delta, int min_height)
     return [self is_maximized_rect:[self intended_frame]];
 }
 
+/* The frame that a zoom gives, for the screen that holds the origin of the frame R. */
+- (X11Rect) zoomed_frame_for:(X11Rect)r
+{
+    return [self validate_frame_rect:[_screen zoomed_rect:X11RectOrigin(r)]];
+}
+
+- (BOOL) is_maximized_horz
+{
+    X11Rect r = [self intended_frame], z = [self zoomed_frame_for:r];
+
+    return r.x == z.x && r.width == z.width;
+}
+
+- (BOOL) is_maximized_vert
+{
+    X11Rect r = [self intended_frame], z = [self zoomed_frame_for:r];
+
+    return r.y == z.y && r.height == z.height;
+}
+
+/* EWMH keeps the two axes apart: HORZ and VERT can each be set alone. The frame before the first maximized axis is
+ * the frame that a change back restores.
+ */
+- (void) maximize_axis:(BOOL)horz mode:(int)mode
+{
+    X11Rect r = [self intended_frame], z = [self zoomed_frame_for:r], n = r;
+    BOOL on = horz ? [self is_maximized_horz] : [self is_maximized_vert];
+    BOOL want = (mode == 1 || (mode == 2 && !on));
+
+    if (want == on)
+        return;
+
+    x_input_end_drag (self);
+    if (want) {
+        if (![self is_maximized_horz] && ![self is_maximized_vert]) {
+            _unzoomed_frame = r;
+            _has_unzoomed_frame = YES;
+        }
+        if (horz) {
+            n.x = z.x;
+            n.width = z.width;
+        } else {
+            n.y = z.y;
+            n.height = z.height;
+        }
+    } else {
+        X11Rect u = _has_unzoomed_frame ? _unzoomed_frame : r;
+
+        if (horz) {
+            n.x = u.x;
+            n.width = u.width;
+        } else {
+            n.y = u.y;
+            n.height = u.height;
+        }
+    }
+    [self resize_frame:[self validate_frame_rect:n]];
+}
+
 - (void) do_zoom {
     X11Rect r;
     X11Rect new_rect;
@@ -4416,7 +4481,8 @@ adjust_frame_height (size_t height, int delta, int min_height)
         new_rect = [self validate_frame_rect:_unzoomed_frame];
     } else {
         new_rect = [self validate_frame_rect:[_screen zoomed_rect:X11RectOrigin(r)]];
-        _unzoomed_frame = r;
+        if (![self is_maximized_horz] && ![self is_maximized_vert])
+            _unzoomed_frame = r;
     }
 
     [self resize_frame:new_rect];
