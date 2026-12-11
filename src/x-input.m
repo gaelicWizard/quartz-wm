@@ -784,6 +784,37 @@ x_event_destroy_notify (XDestroyWindowEvent *e)
     [w->_screen remove_window:w];
 }
 
+/* Another window manager took WM_S<n>, so it manages the screen from now on. */
+static void
+x_event_selection_clear (XSelectionClearEvent *e)
+{
+    x_list *node;
+
+    for (node = screen_list; node != NULL; node = node->next)
+    {
+        if ([(x_screen *) node->data owns_selection_window:e->window])
+        {
+            qwm_log_error("another window manager took over; exiting");
+            x_shutdown ();
+        }
+    }
+}
+
+static void
+x_event_selection_request (XSelectionRequestEvent *e)
+{
+    x_list *node;
+
+    for (node = screen_list; node != NULL; node = node->next)
+    {
+        if ([(x_screen *) node->data owns_selection_window:e->owner])
+        {
+            [(x_screen *) node->data reply_selection_request:e];
+            return;
+        }
+    }
+}
+
 static void
 x_event_map_request (XMapRequestEvent *e)
 {
@@ -1283,6 +1314,14 @@ x_input_run (void)
 
             case MapRequest:
                 x_event_map_request (&e.xmaprequest);
+                break;
+
+            case SelectionRequest:
+                x_event_selection_request (&e.xselectionrequest);
+                break;
+
+            case SelectionClear:
+                x_event_selection_clear (&e.xselectionclear);
                 break;
 
             case ReparentNotify:

@@ -62,6 +62,10 @@
 
     Window _net_wm_window;
 
+    /* The owner of the WM_S<n> manager selection, or None before startup claims it. */
+    Window _selection_window;
+    Time _selection_time;
+
     /* Last _NET_WORKAREA we published, so we can skip redundant updates. */
     X11Rect _workarea;
 
@@ -85,6 +89,8 @@
 - (void) adopt_windows;
 - (void) unadopt_windows;
 - (void) error_shutdown;
+- (BOOL) owns_selection_window:(Window)xwindow_id;
+- (void) reply_selection_request:(XSelectionRequestEvent *)e;
 - (x_window *) get_window:(Window)xwindow_id;
 - (x_window *) get_window_by_osx_id:(xp_native_window_id)id;
 - (X11Rect) validate_window_position:(X11Rect)r titlebar_height:(size_t)titlebar_height;

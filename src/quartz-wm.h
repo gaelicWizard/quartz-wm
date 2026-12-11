@@ -156,6 +156,7 @@ extern void x_change_window_count (int delta);
 extern int x_allocate_window_shortcut (void);
 extern void x_release_window_shortcut (int x);
 extern Time x_current_timestamp (void);
+_X_NORETURN extern void x_shutdown (void);
 extern void x_note_user_time (Time t);
 extern const struct qwm_user_time *x_get_user_time (void);
 extern void x_note_inactive_time (Time t);

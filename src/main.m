@@ -427,7 +427,7 @@ x_init (void)
 }
 
 _X_NORETURN
-static void x_shutdown (void) {
+void x_shutdown (void) {
     x_list *node;
 
     for (node = screen_list; node != NULL; node = node->next) {
@@ -850,7 +850,7 @@ x_is_wm_owned_window (Window xwindow_id)
     {
         x_screen *s = node->data;
 
-        if (s->_net_wm_window == xwindow_id)
+        if (s->_net_wm_window == xwindow_id || [s owns_selection_window:xwindow_id])
             return YES;
     }
 

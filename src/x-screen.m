@@ -33,12 +33,14 @@
 
 #include <AppKit/AppKit.h>
 
+#include <X11/Xatom.h>
 #include <X11/cursorfont.h>
 #include <X11/extensions/applewm.h>
 #include <X11/extensions/Xinerama.h>
 
 @interface x_screen (local)
 - (void) net_wm_init;
+- (void) claim_manager_selection;
 - (void) update_net_workarea;
 - (X11Rect) rect_excluding_dock:(X11Rect)r;
 @end
@@ -402,6 +404,9 @@ window_level_less (const void *a, const void *b)
     DB("%d, %dx%dx%d, root:%lx, %d heads",
        xscreen_id, _width, _height, _depth, _root, _head_count);
 
+    /* Claim the selection first, so that a second window manager sees the owner before it asks for the root. */
+    [self claim_manager_selection];
+
     XSelectInput (x_dpy, _root, X_ROOT_WINDOW_EVENTS);
 
     [self net_wm_init];
@@ -501,6 +506,83 @@ window_level_less (const void *a, const void *b)
        data[0], data[1], data[2], data[3]);
 }
 
+
+/* ICCCM 2.8: a window manager owns the selection WM_S<n> of its screen and announces it with a MANAGER message.
+ * Another window manager that finds an owner can stop, and it learns about a takeover through SelectionClear.
+ */
+- (void) claim_manager_selection
+{
+    char name[16];
+    Atom selection, manager;
+    XEvent e;
+    XClientMessageEvent m;
+
+    snprintf (name, sizeof (name), "WM_S%d", _id);
+    selection = XInternAtom (x_dpy, name, False);
+
+    if (XGetSelectionOwner (x_dpy, selection) != None)
+    {
+        qwm_log_error("another window manager owns %s; exiting", name);
+        exit (EXIT_FAILURE);
+    }
+
+    _selection_window = XCreateSimpleWindow (x_dpy, _root, -1, -1, 1, 1, 0, 0, 0);
+    XSelectInput (x_dpy, _selection_window, PropertyChangeMask);
+
+    /* The selection needs a server timestamp, and a property change on our own window returns one. */
+    XChangeProperty (x_dpy, _selection_window, XA_WM_NAME, XA_STRING, 8, PropModeAppend, NULL, 0);
+    XWindowEvent (x_dpy, _selection_window, PropertyChangeMask, &e);
+    XSelectInput (x_dpy, _selection_window, NoEventMask);
+
+    _selection_time = e.xproperty.time;
+    XSetSelectionOwner (x_dpy, selection, _selection_window, _selection_time);
+    if (XGetSelectionOwner (x_dpy, selection) != _selection_window)
+    {
+        qwm_log_error("another window manager owns %s; exiting", name);
+        exit (EXIT_FAILURE);
+    }
+
+    manager = XInternAtom (x_dpy, "MANAGER", False);
+    memset (&m, 0, sizeof (m));
+    m.type = ClientMessage;
+    m.window = _root;
+    m.message_type = manager;
+    m.format = 32;
+    m.data.l[0] = e.xproperty.time;
+    m.data.l[1] = selection;
+    m.data.l[2] = _selection_window;
+    XSendEvent (x_dpy, _root, False, StructureNotifyMask, (XEvent *) &m);
+}
+
+- (BOOL) owns_selection_window:(Window)xwindow_id
+{
+    return _selection_window != None && _selection_window == xwindow_id;
+}
+
+/* ICCCM 2.2: the owner answers every request. Only TIMESTAMP is supported; other targets get a refusal. */
+- (void) reply_selection_request:(XSelectionRequestEvent *)e
+{
+    XSelectionEvent n;
+
+    memset (&n, 0, sizeof (n));
+    n.type = SelectionNotify;
+    n.requestor = e->requestor;
+    n.selection = e->selection;
+    n.target = e->target;
+    n.time = e->time;
+    n.property = None;
+
+    if (e->target == XInternAtom (x_dpy, "TIMESTAMP", False))
+    {
+        long t = _selection_time;
+        Atom property = e->property != None ? e->property : e->target;
+
+        XChangeProperty (x_dpy, e->requestor, property, XA_INTEGER, 32, PropModeReplace, (unsigned char *) &t, 1);
+        n.property = property;
+    }
+
+    XSendEvent (x_dpy, e->requestor, False, NoEventMask, (XEvent *) &n);
+}
 
 - (void) net_wm_init
 {
