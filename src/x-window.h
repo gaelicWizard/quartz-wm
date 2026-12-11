@@ -237,6 +237,8 @@ enum resize_zone {
 - (BOOL) is_animating;
 - (void) set_wm_state:(int)state;
 - (void) raise;
+- (void) lower;
+- (BOOL) my_dialog:(x_window *)w;
 - (int) layer_rank;
 - (unsigned char) restack_flags;
 - (BOOL) focus:(Time)timestamp;

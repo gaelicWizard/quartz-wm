@@ -3141,6 +3141,33 @@ adjust_frame_height (size_t height, int delta, int min_height)
     x_list_free (order);
 }
 
+- (void) lower
+{
+    x_list *group, *order, *node;
+    x_window **ids;
+    size_t n = 0;
+
+    if (_removed || _deleted)
+        return;
+
+    group = [self transient_group];
+    order = [_screen stacking_order:group];
+    x_list_free (group);
+
+    if (order == NULL)
+    {
+        [_screen lower_windows:&self count:1];
+        return;
+    }
+
+    ids = alloca (sizeof (x_window *) * x_list_length (order));
+    for (node = order; node != NULL; node = node->next)
+        ids[n++] = node->data;
+    x_list_free (order);
+
+    [_screen lower_windows:ids count:n];
+}
+
 - (BOOL) focus:(Time)timestamp raise:(BOOL)do_raise force:(BOOL)force
 {
     BOOL changed;

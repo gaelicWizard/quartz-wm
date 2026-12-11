@@ -490,6 +490,193 @@ window_level_less (const void *a, const void *b)
     [self update_net_client_list_stacking];
 }
 
+- (void) lower_windows:(id *)array count:(size_t)n
+{
+    unsigned char *flags;
+    size_t count, i;
+    x_list *old, *node, *old_node;
+
+    if (n == 0 || _stacking_list == NULL)
+        return;
+
+    old = x_list_copy (_stacking_list);
+
+    for (i = 0; i < n; i++)
+    {
+        x_window *w = array[i];
+
+        if (w == nil || w->_removed || w->_deleted || x_list_find (_stacking_list, w) == NULL)
+            continue;
+        _stacking_list = x_list_remove (_stacking_list, w);
+        _stacking_list = x_list_append (_stacking_list, w);
+        if ([w restack_flags] & QWM_RS_MAPPED)
+            w->_layer_restack_pending = NO;
+    }
+
+    _stacking_list = x_list_sort (_stacking_list, window_level_less);
+
+    count = x_list_length (_stacking_list);
+    flags = alloca (count);
+    for (i = 0, node = _stacking_list, old_node = old; node != NULL; i++, node = node->next, old_node = old_node->next)
+        flags[i] = node->data != old_node->data ? QWM_RS_MOVED : 0;
+    x_list_free (old);
+
+    [self restack_sorted:flags raise_ok:NO];
+    [self update_net_client_list_stacking];
+}
+
+/* Restack W per a ConfigureRequest CWStackMode, staying within its layer and keeping dialogs above parents. */
+- (void) restack_window:(x_window *)w sibling:(x_window *)sib mode:(int)mode
+{
+    unsigned char *flags;
+    x_list *old, *node, *old_node, *prev = NULL, *sib_node = NULL;
+    size_t count, i;
+    BOOL w_found = NO, w_above_sib = NO, seen_sib = NO, insert_before, after_insert = NO;
+
+    if (w == nil || w->_removed || w->_deleted)
+        return;
+
+    if (sib == nil)
+    {
+        if (mode == Above || mode == TopIf)
+            [w raise];
+        else if (mode == Below || mode == BottomIf)
+            [w lower];
+        else if (mode == Opposite)
+        {
+            BOOL first_in_layer = YES;
+            int rank = [w layer_rank];
+
+            for (node = _stacking_list; node != NULL; node = node->next)
+            {
+                x_window *u = node->data;
+
+                if (u == w)
+                    break;
+                if ([u layer_rank] == rank && ([u restack_flags] & QWM_RS_MAPPED))
+                {
+                    first_in_layer = NO;
+                    break;
+                }
+            }
+            if (first_in_layer)
+                [w lower];
+            else
+                [w raise];
+        }
+        return;
+    }
+
+    if (sib == w || sib->_removed || sib->_deleted || sib->_screen != self)
+        return;
+
+    /* Clamp cross-layer sibling requests to the edge of W's own layer. */
+    if ([w layer_rank] != [sib layer_rank])
+    {
+        if ((mode == Above || mode == TopIf || mode == Opposite) && [w layer_rank] < [sib layer_rank])
+            [w raise];
+        else if ((mode == Below || mode == BottomIf || mode == Opposite) && [w layer_rank] > [sib layer_rank])
+            [w lower];
+        return;
+    }
+
+    for (node = _stacking_list; node != NULL; node = node->next)
+    {
+        if (node->data == sib)
+        {
+            sib_node = node;
+            seen_sib = YES;
+        }
+        else if (node->data == w)
+        {
+            w_found = YES;
+            if (!seen_sib)
+                w_above_sib = YES;
+        }
+    }
+    if (!w_found || sib_node == NULL)
+        return;
+
+    if (mode == Opposite)
+        mode = w_above_sib ? Below : Above;
+
+    if (mode != Above && mode != TopIf && mode != Below && mode != BottomIf)
+        return;
+
+    /* Reject any placement that would put W below an ancestor or above one of its own dialogs. */
+    insert_before = (mode == Above || mode == TopIf);
+    for (node = _stacking_list; node != NULL; node = node->next)
+    {
+        if (node == sib_node && insert_before)
+            after_insert = YES;
+        if (node->data != w)
+        {
+            if (!after_insert && [(x_window *) node->data my_dialog:w])
+                return;
+            if (after_insert && [w my_dialog:node->data])
+                return;
+        }
+        if (node == sib_node && !insert_before)
+            after_insert = YES;
+    }
+
+    old = x_list_copy (_stacking_list);
+
+    _stacking_list = x_list_remove (_stacking_list, w);
+    for (node = _stacking_list; node != NULL; prev = node, node = node->next)
+    {
+        if (node->data == sib)
+        {
+            sib_node = node;
+            break;
+        }
+    }
+    if (insert_before)
+    {
+        x_list *ins = x_list_prepend (sib_node, w);
+
+        if (prev == NULL)
+            _stacking_list = ins;
+        else
+            prev->next = ins;
+    }
+    else
+    {
+        sib_node->next = x_list_prepend (sib_node->next, w);
+    }
+
+    _stacking_list = x_list_sort (_stacking_list, window_level_less);
+
+    count = x_list_length (_stacking_list);
+    flags = alloca (count);
+    {
+        BOOL changed = NO;
+
+        for (i = 0, node = _stacking_list, old_node = old; node != NULL;
+             i++, node = node->next, old_node = old_node->next)
+        {
+            if (node->data != old_node->data)
+            {
+                flags[i] = QWM_RS_MOVED;
+                changed = YES;
+            }
+            else
+            {
+                flags[i] = 0;
+            }
+        }
+        x_list_free (old);
+
+        if (!changed)
+            return;
+    }
+
+    if ([w restack_flags] & QWM_RS_MAPPED)
+        w->_layer_restack_pending = NO;
+    [self restack_sorted:flags raise_ok:NO];
+    [self update_net_client_list_stacking];
+}
+
 /* Sort the stacking list after a layer change and move the X order to match, because the X order decides which
  * window gets a click. W, when not nil, comes back on screen, and its X place can be stale with no change in the
  * list. RAISE lets W come in front when it is the first mapped window.

@@ -972,8 +972,7 @@ x_event_configure_notify (XConfigureEvent *e)
 static void x_event_configure_request(XConfigureRequestEvent *e) {
     x_window *w = x_get_window (e->window);
 
-    XWindowChanges client_changes, real_frame_changes, *frame_changes;
-    unsigned long client_mask, real_frame_mask, *frame_mask;
+    XWindowChanges client_changes;
 
     if(w != nil && e->window != w->_id)
         w = nil;
@@ -998,21 +997,6 @@ static void x_event_configure_request(XConfigureRequestEvent *e) {
 
     //[w update_shaped];
 
-    client_mask = real_frame_mask = 0;
-
-    frame_changes = w->_reparented ? &real_frame_changes : &client_changes;
-    frame_mask = w->_reparented ? &real_frame_mask : &client_mask;
-
-    if (e->value_mask & CWStackMode) {
-        frame_changes->stack_mode = e->detail;
-        *frame_mask |= CWStackMode;
-
-        if(e->value_mask & CWSibling) {
-            frame_changes->sibling = e->above;
-            *frame_mask |= CWSibling;
-        }
-    }
-
     if(e->value_mask & (CWX | CWY | CWWidth | CWHeight)) {
         X11Rect client_rect = X11RectMake(w->_xattr.x, w->_xattr.y,
                                           w->_xattr.width, w->_xattr.height);
@@ -1028,13 +1012,16 @@ static void x_event_configure_request(XConfigureRequestEvent *e) {
         [w resize_client:client_rect];
     }
 
-    if(real_frame_mask) {
-        XConfigureWindow(x_dpy, w->_frame_id,
-                         real_frame_mask, &real_frame_changes);
-    }
+    if (e->value_mask & CWStackMode) {
+        x_window *sib = nil;
 
-    if(client_mask) {
-        XConfigureWindow(x_dpy, w->_id, client_mask, &client_changes);
+        if (e->value_mask & CWSibling) {
+            sib = x_get_window (e->above);
+            if (sib == nil || sib->_id != e->above || sib == w || sib->_removed || sib->_deleted ||
+                sib->_screen != w->_screen)
+                return;
+        }
+        [w->_screen restack_window:w sibling:sib mode:e->detail];
     }
 }
 
