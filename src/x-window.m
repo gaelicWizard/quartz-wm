@@ -1536,11 +1536,10 @@ attention_title (NSString *title)
     return [self marked_title:base];
 }
 
+/* The status marks belong to the title bar and to _NET_WM_VISIBLE_NAME. The Window menu shows the name of the client. */
 - (NSString *) menu_title
 {
-    if (_title == nil)
-        return nil;
-    return [self marked_title:_title];
+    return _title;
 }
 
 - (void) update_wm_name
