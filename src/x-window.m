@@ -2006,6 +2006,7 @@ window_type_table (int *n)
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
             _in_window_menu = NO;
+            _skip_pager = YES;
             _level = AppleWMWindowLevelTornOff;
             _movable = NO;
             _resizable = NO;
@@ -2023,6 +2024,7 @@ window_type_table (int *n)
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
             _in_window_menu = NO;
+            _skip_pager = YES;
             _level = AppleWMWindowLevelDesktop;
             _movable = NO;
             _resizable = NO;
@@ -2036,6 +2038,7 @@ window_type_table (int *n)
              */
 
             _in_window_menu = NO;
+            _skip_pager = YES;
 
             break;
         case QWM_WINDOW_KIND_DOCK:
@@ -2051,6 +2054,7 @@ window_type_table (int *n)
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
             _in_window_menu = NO;
+            _skip_pager = YES;
             _level = AppleWMWindowLevelDock;
             _movable = NO;
             _resizable = NO;
@@ -2074,6 +2078,7 @@ window_type_table (int *n)
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
             _in_window_menu = NO;
+            _skip_pager = YES;
             _level = AppleWMWindowLevelFloating;
             _movable = NO;
             _resizable = NO;
@@ -2095,6 +2100,7 @@ window_type_table (int *n)
             _always_click_through = YES;
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
             _in_window_menu = NO;
+            _skip_pager = YES;
             _level = AppleWMWindowLevelTornOff;
             _resizable = NO;
             _shadable = NO;
@@ -2113,6 +2119,7 @@ window_type_table (int *n)
             _frame_behavior = XP_FRAME_CLASS_BEHAVIOR_TRANSIENT;
             _level = AppleWMWindowLevelFloating;
             _in_window_menu = NO;
+            _skip_pager = YES;
             _always_click_through = YES;
             _resizable = NO;
             _shadable = NO;
@@ -2139,9 +2146,10 @@ window_type_table (int *n)
             _modal = YES;
         else if ((Atom)_atoms[i] == atoms.net_wm_state_shaded)
             shaded = YES;
-        else if ((Atom)_atoms[i] == atoms.net_wm_state_skip_pager ||
-                 (Atom)_atoms[i] == atoms.net_wm_state_skip_taskbar)
+        else if ((Atom)_atoms[i] == atoms.net_wm_state_skip_taskbar)
             _in_window_menu = NO;
+        else if ((Atom)_atoms[i] == atoms.net_wm_state_skip_pager)
+            _skip_pager = YES;
         else if ((Atom)_atoms[i] == atoms.net_wm_state_fullscreen)
             fullscreen = YES;
         else if ((Atom)_atoms[i] == atoms.net_wm_state_maximized_horz ||
@@ -2177,10 +2185,10 @@ window_type_table (int *n)
         _atoms[n_atoms++] = atoms.net_wm_state_hidden;
     if(_shaded)
         _atoms[n_atoms++] = atoms.net_wm_state_shaded;
-    if(!_in_window_menu) {
+    if(_skip_pager)
         _atoms[n_atoms++] = atoms.net_wm_state_skip_pager;
+    if(!_in_window_menu)
         _atoms[n_atoms++] = atoms.net_wm_state_skip_taskbar;
-    }
     if(_fullscreen)
         _atoms[n_atoms++] = atoms.net_wm_state_fullscreen;
     if([self is_maximized]) {
@@ -2651,19 +2659,17 @@ estimate_title_height (Window xwindow_id)
             [self do_unshade:CurrentTime];
         else
             [self do_shade:CurrentTime];
-    } else if (state == atoms.net_wm_state_skip_taskbar ||
-               state == atoms.net_wm_state_skip_pager) {
-        if (mode == 0)
-            _in_window_menu = YES;
-        else if (mode == 1)
-            _in_window_menu = NO;
-        else
-            _in_window_menu = !_in_window_menu;
+    } else if (state == atoms.net_wm_state_skip_taskbar) {
+        BOOL skip = (mode == 1 || (mode == 2 && _in_window_menu));
 
+        _in_window_menu = !skip;
         if (_in_window_menu)
             x_add_window_to_menu (self);
         else
             x_remove_window_from_menu (self);
+    } else if (state == atoms.net_wm_state_skip_pager) {
+        /* The type of the window and its modal state set this flag again at each frame build. */
+        _skip_pager = (mode == 1 || (mode == 2 && !_skip_pager));
     } else if(state == atoms.net_wm_state_maximized_horz ||
               state == atoms.net_wm_state_maximized_vert) {
         BOOL maximized = [self is_maximized];
@@ -2914,6 +2920,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     _motif_hides_zoom = NO;
     _motif_hides_title = NO;
     _in_window_menu = YES;
+    _skip_pager = NO;
     _level = AppleWMWindowLevelNormal;
     _modal = NO;
     _movable = YES;
@@ -2938,6 +2945,7 @@ adjust_frame_height (size_t height, int delta, int min_height)
     /* Handle determined properties */
     if(_modal) {
         _in_window_menu = NO;
+        _skip_pager = YES;
         _frame_attr &= ~(XP_FRAME_ATTR_ZOOM | XP_FRAME_ATTR_COLLAPSE);
     }
 

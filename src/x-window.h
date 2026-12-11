@@ -167,6 +167,7 @@ struct qwm_ping {
     unsigned _needs_configure_notify :1;
     unsigned _modal :1;
     unsigned _in_window_menu :1;
+    unsigned _skip_pager :1;        /* _NET_WM_STATE_SKIP_PAGER that a client asked for */
     unsigned _pending_raise :1;
     unsigned _motif_hides_zoom :1;
     unsigned _motif_hides_title :1;
