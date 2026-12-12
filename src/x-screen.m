@@ -962,6 +962,25 @@ transient_tree (x_window *w)
     return ret;
 }
 
+- (void) screen_geometry_changed
+{
+    int old_x = _x, old_y = _y;
+    X11Point delta;
+    x_list *node;
+
+    [self update_geometry];
+    [self update_net_workarea];
+
+    /* The X coordinates are relative to the origin. A window that is not moved to follow it moves on the displays. */
+    delta = X11PointMake (_x - old_x, _y - old_y);
+    if (delta.x != 0 || delta.y != 0) {
+        for (node = _window_list; node != NULL; node = node->next)
+            [(x_window *)node->data shift_for_origin_change:delta];
+    }
+
+    [self foreach_window:@selector (validate_position)];
+}
+
 - (void) update_net_workarea
 {
     X11Rect workarea;

@@ -391,14 +391,36 @@ ENABLE_EVENTS (_id, X_CLIENT_WINDOW_EVENTS)
                                       frame_titlebar_height (XP_FRAME_CLASS_DECOR_LARGE), r.height);
 }
 
-- (void) validate_position {
+/* The origin of the X screen moved by DELTA. Move the frame the other way, so that the window stays in place. */
+- (void) shift_for_origin_change:(X11Point)delta
+{
     X11Rect r;
+
+    _unzoomed_frame.x -= delta.x;
+    _unzoomed_frame.y -= delta.y;
+
+    if (!_reparented || _frame_id == None)
+        return;
+
+    r = [self intended_frame];
+    if (_shaded)
+        r.height = _frame_height;
+
+    r.x -= delta.x;
+    r.y -= delta.y;
+    [self resize_frame:r];
+}
+
+- (void) validate_position {
+    X11Rect cur, r;
 
     TRACE();
 
-    r = [_screen validate_window_position:_current_frame titlebar_height:[self position_strip_height:_current_frame]];
+    /* A frame change that is in flight has not reached _current_frame yet. */
+    cur = [self intended_frame];
+    r = [_screen validate_window_position:cur titlebar_height:[self position_strip_height:cur]];
 
-    if(r.x != _current_frame.x || r.y != _current_frame.y) {
+    if(r.x != cur.x || r.y != cur.y) {
         XMoveWindow(x_dpy, _frame_id, r.x, r.y);
     }
 }

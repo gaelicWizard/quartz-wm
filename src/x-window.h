@@ -303,6 +303,7 @@ struct qwm_ping {
 - (X11Rect) validate_client_rect:(X11Rect)r;
 - (X11Rect) validate_frame_rect:(X11Rect)r;
 - (X11Rect) validate_frame_rect:(X11Rect)r from_user:(BOOL)flag;
+- (void) shift_for_origin_change:(X11Point)delta;
 - (X11Rect) intended_frame;
 - (X11Rect) user_resize_rect:(X11Rect)start edges:(unsigned)edges delta:(X11Point)d;
 - (void) set_resizing_title:(X11Rect)r;

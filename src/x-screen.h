@@ -77,6 +77,8 @@
                     length:(int)length data:(const long *)data;
 - (x_screen *) init_with_screen_id:(int)id;
 - (void) update_geometry;
+/* Update the geometry after a change of the displays. macOS has moved the windows, so keep them where they are. */
+- (void) screen_geometry_changed;
 - (void) update_net_workarea;
 - (void) focus_topmost:(Time)timestamp;
 - (x_list *) stacking_order:(x_list *)group;
